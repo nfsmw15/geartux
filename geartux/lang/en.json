@@ -151,7 +151,6 @@
   "Datenbank sperren": "Lock database",
   "Datenschutz": "Privacy",
   "Daumenrad umkehren": "Invert thumb wheel",
-  "Dein Token liegt verschlüsselt im Schlüsselbund des Systems.": "Your token is stored encrypted in the system's keyring.",
   "Deine Arbeitsoberfläche zeigt gerade keine Symbole im Infobereich. Unter GNOME braucht es dafür die Erweiterung „AppIndicator“, bei Ubuntu ist sie schon dabei.": "Your desktop isn't showing any tray icons at the moment. GNOME needs the “AppIndicator” extension for this, Ubuntu already includes it.",
   "Den Raum gibt es nicht mehr": "The channel no longer exists",
   "Der Befehl hat nach 10 s nicht geantwortet": "No response from the command after 10 s",
@@ -863,6 +862,7 @@
   "Übrige Tasten": "Other buttons",
   "öffnet": "opening",
   "„{}“": "“{}”",
-  "„{}“ gibt es mehrfach, bitte mit Weg": "“{}” exists more than once, please give the path"
+  "„{}“ gibt es mehrfach, bitte mit Weg": "“{}” exists more than once, please give the path",
+  "✓ Dein Token liegt verschlüsselt im Schlüsselbund des Systems.": "✓ Your token is stored encrypted in the system's keyring."
  }
 }

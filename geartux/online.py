@@ -281,6 +281,8 @@ class Proxmox:
         self._make = lambda: Api(parse_url(url, "https", 8006), f"PVEAPIToken={token_id}={secret}", fingerprint)
 
         self._temperatures = exporter.Temperatures()
+        self._status_at: dict[str, float] = {}
+        self._smart: dict[str, tuple[float, bool, float | None]] = {}  # Knoten: gelesen um, mit Festplatten, wärmste
         self.detail = ""  # Knoten, dessen Einzelheiten gerade zu sehen sind
         self._tasks: tuple[float, list[dict]] = (0.0, [])
         self._net: dict[int, tuple[float, int, int, tuple[float, float] | None]] = {}
@@ -291,13 +293,23 @@ class Proxmox:
             answer = api.request("/api2/json/cluster/resources")
             if not isinstance(answer, dict) or not isinstance(answer.get("data"), list):
                 raise Problem(tr("Das ist kein Proxmox VE"))
-            if node := next((r["node"] for r in answer["data"] if r.get("type") == "node" and r["node"] == self.detail and r.get("status") == "online"), None):
-                more = {node: self._extra(api, f"/api2/json/nodes/{quote(node, safe='')}/status") or {}}
+            up = [r["node"] for r in answer["data"] if r.get("type") == "node" and r.get("status") == "online"]
+            warm: dict[str, dict[str, float]] = {}
+            for node in up:
+                # Ohne Temperaturen im Status braucht ihn nur die Einzelansicht, nachgesehen wird dann alle zehn Minuten
+                if node == self.detail or time.monotonic() >= self._status_at.get(node, 0):
+                    status = self._extra(api, f"/api2/json/nodes/{quote(node, safe='')}/status") or {}
+                    warm[node] = exporter.from_status(status)
+                    self._status_at[node] = 0 if warm[node] else time.monotonic() + 600
+                    if node == self.detail:
+                        more = {node: status}
+                if "disk" not in warm.get(node, {}) and (disk := self._disk_temperature(api, node)):
+                    warm.setdefault(node, {})["disk"] = disk
             if time.monotonic() - self._tasks[0] > 60 or not self._tasks[0]:
                 self._tasks = (time.monotonic(), self._extra(api, "/api2/json/cluster/tasks") or [])
             addresses = {n.get("name"): str(n["ip"]) for n in self._extra(api, "/api2/json/cluster/status") or [] if isinstance(n, dict) and n.get("type") == "node" and n.get("ip")}
-        up = [r["node"] for r in answer["data"] if r.get("type") == "node" and r.get("status") == "online"]
-        warm = self._temperatures.read({n: addresses[n] for n in up if n in addresses})
+        for node, found in self._temperatures.read({n: addresses[n] for n in up if n in addresses and "cpu" not in warm.get(n, {})}).items():
+            warm[node] = {**found, **warm.get(node, {})}
         backups = sorted((t for t in self._tasks[1] if t.get("type") == "vzdump"), key=lambda t: -t["starttime"])
         nodes, guests, stores = [], [], {}
         for r in answer["data"]:
@@ -322,6 +334,20 @@ class Proxmox:
         rows = sorted(stores.values(), key=lambda s: (-s["share"], s["name"]))
         return {"nodes": nodes, "guests": guests, "full": [s for s in rows if s["share"] >= 80], "stores": [s for s in rows if s["share"] < 80],
                 "backup": [{"name": tr("Sicherung"), "tasks": backups}] if backups else []}  # fmt: skip
+
+    def _disk_temperature(self, api: Api, node: str) -> float | None:
+        """Aus den SMART-Werten, alle fünf Minuten. Drehende Platten nur in der Einzelansicht, sonst kämen sie nie zur Ruhe."""
+        spinning = node == self.detail
+        at, had, value = self._smart.get(node, (0.0, False, None))
+        if at and time.monotonic() - at < 300 and (had or not spinning):
+            return value
+        path = f"/api2/json/nodes/{quote(node, safe='')}/disks"
+        disks = self._extra(api, f"{path}/list?skipsmart=1") or []
+        names = [d["devpath"] for d in disks if isinstance(d, dict) and d.get("devpath") and (spinning or d.get("type") in ("ssd", "nvme"))]
+        found = [exporter.from_smart(self._extra(api, f"{path}/smart?disk={quote(n, safe='')}")) for n in names[:12]]
+        value = max((t for t in found if t), default=None)
+        self._smart[node] = (time.monotonic(), spinning, value)
+        return value
 
     @staticmethod
     def _extra(api: Api, path: str) -> Any:

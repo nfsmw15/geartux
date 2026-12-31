@@ -978,10 +978,11 @@ class DisplayPage(Page):
         self.api.call("lcd_config", saved, status.setText, changes={**changes, **self._with_page(boxes, page)})
 
     def _say_vault(self, c: dict) -> None:
-        text = "" if not c["saved"] else tr("Dein Token liegt verschlüsselt im Schlüsselbund des Systems.") if c["vault"] else tr(
+        text = "" if not c["saved"] else tr("✓ Dein Token liegt verschlüsselt im Schlüsselbund des Systems.") if c["vault"] else tr(
             "Der Schlüsselbund des Systems ist gerade nicht erreichbar. Dein Token steht deshalb in den Einstellungen, lesbar nur für dein Benutzerkonto.")
         for w in self.vault_texts:
             w.setText(text)
+            w.setStyleSheet(f"color: {'#7ee2a8' if c['vault'] else '#ffc46b'};")
             w.setVisible(bool(text))
 
     def _trust(self, cert: str) -> bool:

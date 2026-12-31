@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from geartux import online, sim
+from geartux import exporter, online, sim
 from geartux.feeds import Feed
 from geartux.sim import wait_for
 
@@ -63,7 +63,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/api2/json/cluster/tasks":
             return self.answer(200, {"data": TASKS})
         if self.path == "/api2/json/nodes/pve1/status":
-            return self.answer(s.node_status, {"data": {"loadavg": ["0.42", "0.31", "0.25"], "rootfs": {"used": 2e10, "total": 1e11}, "pveversion": "pve-manager/8.2.2/abc"}})
+            return self.answer(s.node_status, {"data": {"loadavg": ["0.42", "0.31", "0.25"], "rootfs": {"used": 2e10, "total": 1e11}, "pveversion": "pve-manager/8.2.2/abc", **s.sensors}})
+        if self.path == "/api2/json/nodes/pve1/disks/list?skipsmart=1":
+            return self.answer(200, {"data": [{"devpath": "/dev/nvme0n1", "type": "nvme"}, {"devpath": "/dev/sda", "type": "hdd"}]})
+        if self.path == "/api2/json/nodes/pve1/disks/smart?disk=%2Fdev%2Fnvme0n1":
+            return self.answer(200, {"data": {"type": "text", "text": "Temperature:                        38 Celsius\n"}})
+        if self.path == "/api2/json/nodes/pve1/disks/smart?disk=%2Fdev%2Fsda":
+            return self.answer(200, {"data": {"type": "ata", "attributes": [{"id": "194", "raw": "44 (Min/Max 20/51)"}]}})
         if auth != f"Bearer {TOKEN}":
             return self.answer(401, {})
         if self.path == "/api/states":
@@ -89,7 +95,7 @@ def serve(tmp_path):
         s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         s.daemon_threads = True
         s.seen, s.states, s.resources = [], dict(STATES), RESOURCES
-        s.node_status = 200
+        s.node_status, s.sensors = 200, {}
         if tls:
             subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
                             "-keyout", tmp_path / "k", "-out", tmp_path / "c", "-subj", "/CN=pve", "-days", "2"],
@@ -240,3 +246,31 @@ def test_proxmox_backups_and_network(monkeypatch):
     assert p._rate({**r, "netin": 21000, "netout": 500}) == (2000, 50)
     now[0] = 115
     assert p._rate({**r, "netin": 21000, "netout": 500}) == (2000, 50)  # Zähler noch nicht erneuert
+
+
+def test_proxmox_temperatures(serve):
+    server, url = serve()
+    p = online.Proxmox(url, "root@pam!geartux", SECRET)
+    p._temperatures.port = 9  # kein node_exporter
+
+    def temp():
+        return next(n["temp"] for n in p.read()["nodes"] if n["name"] == "pve1")
+
+    assert temp() == {"disk": 38.0}
+    assert not any("sda" in path for path, *_ in server.seen)  # drehende Platten schlafen lassen
+    p.detail = "pve1"
+    assert temp() == {"disk": 44.0}
+    p.detail = ""
+    server.sensors = {"sensorsOutput": json.dumps({"coretemp-isa-0000": {"Adapter": "ISA", "Package id 0": {"temp1_input": 51.0, "temp1_max": 90.0}},
+                                                   "nvme-pci-0100": {"Composite": {"temp1_input": 39.85}}})}  # fmt: skip
+    p._status_at.clear()
+    assert temp() == {"cpu": 51.0, "disk": 39.85}
+
+
+def test_sensors_as_text():
+    text = "coretemp-isa-0000\nAdapter: ISA adapter\nPackage id 0:  +47.0°C  (high = +80.0°C)\nCore 0:        +45.0°C\n\nacpitz-acpi-0\ntemp1:  +27.8°C\n"
+    assert exporter.parse_sensors(text) == {"cpu": 47.0}
+    assert exporter.parse_sensors("sensors: command not found") == exporter.parse_sensors([1]) == exporter.from_status(None) == {}
+    assert exporter.from_smart({"text": "Current Drive Temperature:     31 C"}) == 31.0
+    assert exporter.from_smart({"attributes": [{"id": " 190", "raw": "30"}, {"id": "194", "raw": "33"}]}) == 33.0
+    assert exporter.from_smart({"health": "UNKNOWN"}) is None

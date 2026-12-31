@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.10.1
+
+- Proxmox: Temperaturen kommen jetzt direkt aus Proxmox. SSDs und NVMe immer, Festplatten in der Einzelansicht eines Knotens, die CPU, wenn die Oberfläche von Proxmox um eine Temperaturanzeige erweitert ist. Sonst bleibt der `prometheus-node-exporter`
+- Unter Home Assistant und Proxmox steht deutlicher, ob das Token im Schlüsselbund liegt
+
 ## 0.10.0
 
 - Neue Seite „Über GearTux“ mit Version, Anleitung, Lizenz, Datenschutz und Angaben für Fehlermeldungen
