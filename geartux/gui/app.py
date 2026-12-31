@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from ..config import adopt_old_name, socket_path
 from ..i18n import tr
 from .about import AboutPage
 from .api import Api
+from .notify import Notifier
 from .overlay import OverlayProcess
 from .pages import DisplayPage, KeysPage, Page, ProfilePage, SettingsPage, TestPage
 from .preferences import PreferencesPage, can_hide_from_taskbar
@@ -186,6 +188,7 @@ class Window(QMainWindow):
         self.prefs = values or dict(prefs.DEFAULTS, tray=False)
         self._warned: set[str] = set()
         self.overlay = OverlayProcess()
+        self.notifier = Notifier(self)
         self._quitting = False
         self.restart = False  # nach dem Schließen mit der neuen Fassung weitermachen
         self._new_seen = self._announced = ""
@@ -346,9 +349,18 @@ class Window(QMainWindow):
     def _update_found(self, release: Any) -> None:
         self.about_button.setText(tr(" Update auf {}", release.version))
         self.about_button.setStyleSheet("color: #4db8ff;")
-        if self.tray.isVisible() and release.version != self._announced:
+        looking = self.isActiveWindow() and self.stack.currentWidget() is self.about_page
+        if release.version != self._announced and not looking:
             self._announced = release.version
-            self.tray.showMessage(tr("Neue Version von GearTux"), tr("Version {} ist da.", release.version), self.app_icon())
+            self._notify(tr("Neue Version von GearTux"), tr("Version {} ist da.", release.version), self._open_about)
+
+    def _open_about(self) -> None:
+        self.bring_up()
+        self._show_about()
+
+    def _notify(self, title: str, text: str, clicked: Callable[[], None]) -> None:
+        if not self.notifier.show(title, text, clicked) and self.tray.isVisible():
+            self.tray.showMessage(title, text, self.app_icon())
 
     def _show_about(self) -> None:
         self.about_page.refresh()
@@ -390,8 +402,7 @@ class Window(QMainWindow):
                 self._warned.discard(d["id"])
             elif b["percent"] <= 15 and d["id"] not in self._warned and self.prefs["battery_warning"]:
                 self._warned.add(d["id"])
-                if self.tray.isVisible():
-                    self.tray.showMessage(tr("Akku fast leer"), tr("{}: noch {} %", d['name'], b['percent']), self.app_icon())
+                self._notify(tr("Akku fast leer"), tr("{}: noch {} %", d['name'], b['percent']), self.bring_up)
 
     def _show_batteries(self, devices: list[dict]) -> None:
         """Akkustände am Leistensymbol: als Hinweis beim Darüberfahren und im Menü, denn GNOME zeigt keine Hinweise."""

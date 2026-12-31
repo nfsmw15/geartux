@@ -25,7 +25,7 @@ GROUPS = (
         ("close_to_tray", tr("Beim Schließen im Infobereich weiterlaufen"), tr("Beenden geht dann über das Symbol.")),
         ("taskbar", tr("Fenster in der Leiste neben anderen Programmen zeigen"), ""),
     )),
-    (tr("Hinweise"), (("battery_warning", tr("Bei schwachem Akku melden"), tr("Ab 15 %, über das Symbol im Infobereich.")),)),
+    (tr("Hinweise"), (("battery_warning", tr("Bei schwachem Akku melden"), tr("Ab 15 %, als Meldung auf dem Desktop.")),)),
     ("Updates", (("updates", tr("Täglich nach Updates suchen"),
                   tr("Fragt bei GitHub nach. Installiert wird nur, wenn du es unter „Über GearTux“ anklickst.")),)),
 )  # fmt: skip
@@ -104,6 +104,5 @@ class PreferencesPage(QScrollArea):
         self.combos["overlay_corner"].setEnabled(v["overlay"] != "off")
         self.boxes["window_at_login"].setEnabled(v["autostart"])
         self.boxes["close_to_tray"].setEnabled(v["tray"])
-        self.boxes["battery_warning"].setEnabled(v["tray"])
         self.boxes["taskbar"].setEnabled(v["tray"] and can_hide_from_taskbar())
         self.tray_hint.setVisible(v["tray"] and not QSystemTrayIcon.isSystemTrayAvailable())

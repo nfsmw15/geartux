@@ -28,7 +28,7 @@
   "1. Verbinden. Das Token gibt es in Home Assistant in deinem Profil unter Sicherheit, „Langlebige Zugriffstoken“.": "1. Connect. You get the token in Home Assistant in your profile under Security, “Long-lived access tokens”.",
   "2. Auswählen, was auf dem Display steht. Dort wählst du mit Hoch/Runter und schaltest mit OK. Änderungen gelten sofort.": "2. Choose what to show on the display. Use Up/Down to select there and OK to switch. Changes apply immediately.",
   "20-mal OK drücken": "Press OK 20 times",
-  "Ab 15 %, über das Symbol im Infobereich.": "From 15 %, through the tray icon.",
+  "Ab 15 %, als Meldung auf dem Desktop.": "From 15 %, as a desktop notification.",
   "Ab welcher Drehgeschwindigkeit das Rad in den Freilauf wechselt. 50 = immer gerastert.": "How fast you have to spin the wheel before it switches to free spin. 50 = always ratcheted.",
   "Abbrechen": "Cancel",
   "Abgebrochen. Es wurde nichts geändert.": "Cancelled. Nothing was changed.",

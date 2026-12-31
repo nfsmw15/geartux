@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.10.2
+
+- Hinweise auf neue Versionen und schwache Akkus erscheinen jetzt als normale Meldung des Desktops, auch ohne Symbol im Infobereich. Ein Klick auf die Meldung öffnet GearTux
+
 ## 0.10.1
 
 - Proxmox: Temperaturen kommen jetzt direkt aus Proxmox. SSDs und NVMe immer, Festplatten in der Einzelansicht eines Knotens, die CPU, wenn die Oberfläche von Proxmox um eine Temperaturanzeige erweitert ist. Sonst bleibt der `prometheus-node-exporter`

@@ -52,7 +52,7 @@ def test_keyboard_uses_it(rig, fake):
     kb._ctx.handle = types.SimpleNamespace(handle=1)
     m = rig.start()
     rig.wait_device("G19")
-    assert m.g19.reading_always and fake.fake_waiting() == 6
+    assert wait_for(lambda: m.g19.reading_always and fake.fake_waiting() == 6)  # gelistet wird sie schon kurz vor dem Start
     m.lcd_config({"pages": ["clock", "system", "timer"], "page": "clock"})
     for page in ("system", "timer", "clock"):
         for data in (b"\x10\x80", b"\0\x80"):

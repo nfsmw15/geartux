@@ -140,3 +140,14 @@ def test_logo_button(win):  # noqa: F811
     assert not page.logo_button.isEnabled()
     page._logo_done()
     assert page.logo_button.isEnabled()
+
+
+def test_desktop_notification(win, monkeypatch):  # noqa: F811
+    shown = []
+    monkeypatch.setattr(win.notifier, "show", lambda *a: shown.append(a) or True)
+    r = update.parse(release())
+    win._update_found(r)
+    win._update_found(r)  # am nächsten Tag nicht noch einmal
+    assert [a[:2] for a in shown] == [("Neue Version von GearTux", "Version 99.1.0 ist da.")]
+    shown[0][2]()
+    assert win.stack.currentWidget() is win.about_page
