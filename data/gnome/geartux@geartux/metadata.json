@@ -1,0 +1,6 @@
+{
+  "uuid": "geartux@geartux",
+  "name": "GearTux",
+  "description": "Meldet GearTux das Programm im Vordergrund, damit die G-Tasten je Programm belegt werden können.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"]
+}

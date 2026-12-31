@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GearTux
+Comment=Symbol im Infobereich (abschaltbar in GearTux unter „Einstellungen“)
+Exec=geartux gui --login
+TryExec=geartux
+Icon=geartux
+Terminal=false
+NoDisplay=true

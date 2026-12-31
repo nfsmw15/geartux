@@ -1,0 +1,26 @@
+name: Problem / Bug
+description: Etwas geht nicht oder ein Gerät fehlt / Something is broken or a device is missing
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Was passiert, und was hast du erwartet? / What happens, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Gerät / Device
+      placeholder: G502 Hero
+  - type: input
+    id: system
+    attributes:
+      label: System und GearTux-Version / System and GearTux version
+      placeholder: Linux Mint 22, GearTux 0.8.2
+    validations:
+      required: true
+  - type: textarea
+    id: list
+    attributes:
+      label: Ausgabe von / Output of `geartux list`
+      render: text

@@ -1,0 +1,12 @@
+[Unit]
+Description=GearTux, Verwaltung für Logitech-Geräte
+StartLimitIntervalSec=0
+
+[Service]
+ExecCondition=/usr/bin/geartux may-start
+ExecStart=/usr/bin/geartux daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

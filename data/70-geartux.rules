@@ -1,0 +1,17 @@
+# GearTux: Zugriff für die Person, die gerade am Rechner angemeldet ist.
+# Die Nummer muss unter 73 liegen, sonst wirkt "uaccess" nicht.
+ACTION=="remove", GOTO="geartux_end"
+
+# Virtuelle Tastatur für Makros
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+# G19: Display, G-Tasten und Beleuchtung
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="046d", ATTR{idProduct}=="c229", TAG+="uaccess"
+
+# HID++-Geräte über USB, Funkempfänger und Bluetooth.
+# Der normale Tastaturteil der G19 (c228) bleibt gesperrt, er wird nicht gebraucht.
+SUBSYSTEM!="hidraw", GOTO="geartux_end"
+KERNELS=="0003:046D:C228.*", GOTO="geartux_end"
+KERNELS=="*:046D:*.*", TAG+="uaccess"
+
+LABEL="geartux_end"

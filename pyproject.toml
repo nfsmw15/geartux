@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geartux"
+description = "Verwaltung für Logitech-Geräte unter Linux"
+readme = "README.md"
+license = { text = "GPL-3.0-or-later" }
+requires-python = ">=3.10"
+dependencies = ["Pillow", "PyQt6", "pyusb", "websocket-client"]
+dynamic = ["version"]
+
+[project.scripts]
+geartux = "geartux.cli:main"
+
+[tool.setuptools]
+packages = ["geartux", "geartux.gui"]
+package-data = { "geartux.gui" = ["*.png"] }
+
+[tool.setuptools.dynamic]
+version = { attr = "geartux.__version__" }
+
+[tool.ruff]
+line-length = 130
