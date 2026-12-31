@@ -310,7 +310,7 @@ def test_home_assistant_and_proxmox_setup(win, serve, monkeypatch):  # noqa: F81
 
     def fields(name):
         box = page.setup[name][0]
-        status = next(w for w in box.findChildren(QLabel) if w.text() == "")
+        status = [w for w in box.findChildren(QLabel) if w.text() == ""][-1]
         return box.findChildren(QLineEdit), status, {b.text(): b for b in box.findChildren(QPushButton)}
 
     def click(items, item, x):
@@ -479,3 +479,26 @@ def test_mumble_check_says_what_is_missing(win):
     box.window().resize(1080, 800)
     if out := os.environ.get("GEARTUX_SHOT"):
         box.grab().save(out)
+
+
+def test_unencrypted_address_needs_a_tick(win):
+    page = open_tab(win, "G19", "Display")
+    until(lambda: hasattr(page, "setup"))
+    box, address = page.setup["homeassistant"]
+    tick = next(b for b in box.findChildren(QCheckBox) if "bewusst" in b.text())
+    connect = next(b for b in box.findChildren(QPushButton) if b.text() == "Verbinden")
+    assert tick.isHidden() and connect.isEnabled()
+    address.setText("http://192.168.1.5:8123")
+    assert not tick.isHidden() and not connect.isEnabled()
+    tick.click()
+    assert connect.isEnabled()
+    address.setText("http://ha.example.org")  # andere Adresse, neue Entscheidung
+    assert not tick.isChecked() and not connect.isEnabled()
+    assert any("im Internet" in w.text() for w in box.findChildren(QLabel))
+    if out := os.environ.get("GEARTUX_SHOT"):
+        win.resize(1080, 900)
+        page._go_to("homeassistant")
+        QTest.qWait(1200)
+        win.grab().save(out.replace(".png", "_http.png"))
+    address.setText("https://ha.example.org")
+    assert tick.isHidden() and connect.isEnabled()

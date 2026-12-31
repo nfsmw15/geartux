@@ -19,6 +19,7 @@ DEFAULTS: dict[str, Any] = {
     "close_to_tray": True,  # Schließen blendet nur aus
     "taskbar": True,  # Fenster in der Leiste neben den anderen Programmen zeigen
     "battery_warning": True,
+    "updates": True,  # täglich bei GitHub nach einer neuen Fassung sehen
     "overlay": "change",  # Einblendung für DPI und Mausprofil
     "overlay_corner": "bottom",
 }

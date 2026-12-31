@@ -1,3 +1,3 @@
 """GearTux - Logitech-Geräte unter Linux verwalten."""
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Installiert eine neue Fassung von GearTux. Läuft über pkexec mit den Rechten der Verwaltung.
+# Aufruf: install-update <Paket> <SHA-256>
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+umask 022
+[ $# -eq 2 ] || { echo "Aufruf: install-update <Paket> <SHA-256>"; exit 2; }
+dir=$(mktemp -d /var/tmp/geartux.XXXXXX)
+trap 'rm -rf "$dir"' EXIT
+deb=$dir/geartux.deb
+# Erst kopieren, dann prüfen: das Original könnte zwischendurch noch jemand austauschen
+cp -- "$1" "$deb"
+echo "$2  $deb" | sha256sum --check --strict --status || { echo "SHA-256 stimmt nicht"; exit 3; }
+[ "$(dpkg-deb -f "$deb" Package)" = geartux ] || { echo "Das ist kein Paket von GearTux"; exit 3; }
+old=$(dpkg-query -W -f '${Version}' geartux 2>/dev/null || true)
+dpkg --compare-versions "$(dpkg-deb -f "$deb" Version)" gt "${old:-0}" || { echo "Nicht neuer als $old"; exit 3; }
+chmod 755 "$dir"
+# Ausgabe in eine Datei: so bricht nichts ab, wenn das Fenster währenddessen geschlossen wird
+apt-get install -y -o DPkg::Lock::Timeout=60 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    "$deb" </dev/null >"$dir/log" 2>&1 || { tail -n 6 "$dir/log" 2>/dev/null; exit 4; }

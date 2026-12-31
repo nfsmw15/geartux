@@ -12,6 +12,9 @@ import threading
 import time
 from pathlib import Path
 
+from .vault import MARK
+
+SECRETS = ("ha_token", "pve_token")  # verlassen den Dienst nicht
 log = logging.getLogger(__name__)
 OLD_NAMES = ("pultwerk", "logipilot")  # 0.5.0 und bis 0.3.0, der jüngste zuerst
 
@@ -84,6 +87,8 @@ class Config:
         self.data.setdefault("layout", "de")
         self.data.setdefault("lcd", {})
         self.data.setdefault("devices", {})
+        # Token, die im Schlüsselbund liegen, mit ihrem Wert dort. In der Datei steht dann nur der Vermerk
+        self.vaulted = {k: v for k, v in self.data["lcd"].items() if k in SECRETS and v == MARK}
 
     def device(self, dev_id: str) -> dict:
         d = self.data["devices"].setdefault(dev_id, {})
@@ -97,7 +102,8 @@ class Config:
     def snapshot(self) -> tuple[int, str]:
         """Stand zum Speichern, unter der Sperre des Managers aufzurufen. Schreiben kann man ihn danach ohne sie."""
         self._number += 1
-        return self._number, json.dumps(self.data, ensure_ascii=False, indent=2)
+        lcd = {k: MARK if v and v == self.vaulted.get(k) else v for k, v in self.data["lcd"].items()}
+        return self._number, json.dumps({**self.data, "lcd": lcd}, ensure_ascii=False, indent=2)
 
     def write(self, snapshot: tuple[int, str]) -> None:
         number, text = snapshot

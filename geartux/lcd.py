@@ -27,9 +27,8 @@ PAGES = {"clock": tr("Uhr"), "system": "System", "media": tr("Medien"), "devices
          "command": tr("Eigene Anzeige"), "image": tr("Bild")}  # fmt: skip
 DEFAULTS = {"pages": ["clock", "system", "media", "devices", "mouse", "gkeys"], "page": "clock", "accent": "#4db8ff", "theme": "dark", "blue": 100,
             "image": "", "servers": "", "command": "", "command_every": 10,
-            "ts_moves": True, "ts_chat": True, "ha_url": "", "ha_token": "", "ha_cert": "", "ha_entities": "",
-            "pve_url": "", "pve_token_id": "", "pve_token": "", "pve_cert": ""}  # fmt: skip
-SECRETS = ("ha_token", "pve_token")  # verlassen den Dienst nicht
+            "ts_moves": True, "ts_chat": True, "ha_url": "", "ha_token": "", "ha_cert": "", "ha_plain": False, "ha_entities": "",
+            "pve_url": "", "pve_token_id": "", "pve_token": "", "pve_cert": "", "pve_plain": False}  # fmt: skip
 MENU_ROWS = 6
 NOTICE_SECONDS = 7.0
 VOICE = ("teamspeak", "teamspeak6", "mumble")

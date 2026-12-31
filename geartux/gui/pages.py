@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import (
 
 from .. import keys
 from ..i18n import tr
-from ..online import MAX_ENTITIES, parse_entities
+from ..online import MAX_ENTITIES, USUAL, at_home, parse_entities, parse_url, unencrypted
 from ..space import AXES
 from ..tools import describe_action
 from .api import Api
@@ -791,27 +791,66 @@ class DisplayPage(Page):
                                                   **self._with_page(boxes, "command")))  # fmt: skip
         self.lay.insertWidget(self.lay.count() - 1, box)
         self.setup["command"] = (box, command)
+        self.vault_texts: list[QLabel] = []
         self._home_assistant(c, boxes)
         self._proxmox(c, boxes)
+        self._say_vault(c)
         self._teamspeak(c)
         self._mumble()
+
+    @staticmethod
+    def _plain_choice(url: QLineEdit, prefix: str, c: dict) -> QCheckBox:
+        """Kästchen für „unverschlüsselt trotzdem“. Es gilt nur für die Adresse, bei der es gesetzt wurde."""
+        w = QCheckBox(tr("Mir ist das bewusst: Token trotzdem unverschlüsselt senden"))
+        w.setStyleSheet("color: #ffc46b;")
+        w.setChecked(c[f"{prefix}_plain"])
+        url.textChanged.connect(lambda _t: w.setChecked(False))
+        return w
+
+    def _add_plain_choice(self, lay: QVBoxLayout, url: QLineEdit, prefix: str, c: dict, connect: QPushButton) -> QCheckBox:
+        warning = text_label("", "")
+        warning.setStyleSheet("color: #ffc46b;")
+        box = self._plain_choice(url, prefix, c)
+
+        def show() -> None:
+            text = url.text()
+            risky = unencrypted(text, *USUAL[prefix])
+            if risky:
+                far = not at_home(parse_url(text, *USUAL[prefix])[1])
+                warning.setText((tr("Achtung: Diese Adresse ist unverschlüsselt und liegt im Internet. Unterwegs kann jeder dein Token mitlesen.") if far
+                                 else tr("Achtung: Diese Adresse ist unverschlüsselt. Wer in deinem Netzwerk mithört, kann dein Token mitlesen."))
+                                + " " + tr("Damit lässt sich alles steuern, was das Token darf. Sicher ist https://."))  # fmt: skip
+            warning.setVisible(risky)
+            box.setVisible(risky)
+            connect.setEnabled(not risky or box.isChecked())
+
+        url.textChanged.connect(lambda _t: show())
+        box.toggled.connect(lambda _on: show())
+        lay.addWidget(warning)
+        lay.addWidget(box)
+        show()
+        return box
 
     def _home_assistant(self, c: dict, boxes: dict[str, QCheckBox]) -> None:
         box, lay = section("Home Assistant")
         lay.addWidget(text_label(
             tr("1. Verbinden. Das Token gibt es in Home Assistant in deinem Profil unter Sicherheit, „Langlebige Zugriffstoken“."), "hint"))  # fmt: skip
         url, token = QLineEdit(c["ha_url"]), self._secret("ha_token" in c["saved"])
-        url.setPlaceholderText("http://homeassistant.local:8123")
+        url.setPlaceholderText("https://homeassistant.example.org")
         rows = QFormLayout()
         rows.addRow(tr("Adresse"), url)
         rows.addRow("Token", token)
         lay.addLayout(rows)
+        connect = QPushButton(tr("Verbinden"))
+        plain = self._add_plain_choice(lay, url, "ha", c, connect)
+        self.vault_texts.append(text_label("", "hint"))
+        lay.addWidget(self.vault_texts[-1])
         status = text_label("", "hint")
         entities = EntityList(c["ha_entities"])
 
         def save(then: Callable[[], None]) -> None:
             self._save_online("homeassistant", "ha", boxes, status, token, then, ha_url=url.text(), ha_token=token.text(),
-                              ha_entities=entities.text())  # fmt: skip
+                              ha_entities=entities.text(), ha_plain=plain.isChecked() and not plain.isHidden())  # fmt: skip
 
         def names() -> None:
             self.api.call("ha_list", entities.names, status.setText)
@@ -824,7 +863,7 @@ class DisplayPage(Page):
                 gone = [e for _n, e in entities.entries if e not in entities.known]
                 entities.choose([*dialog.chosen(), *gone])
 
-        self._online_buttons(lay, lambda: save(names), status, tr("Verbinden"))
+        self._online_buttons(lay, lambda: save(names), status, connect)
         lay.addWidget(text_label(
             tr("2. Auswählen, was auf dem Display steht. Dort wählst du mit Hoch/Runter und schaltest mit OK. Änderungen gelten sofort."),
             "hint"))  # fmt: skip
@@ -850,13 +889,17 @@ class DisplayPage(Page):
         rows.addRow("Token-ID", ident)
         rows.addRow("Secret", token)
         lay.addLayout(rows)
+        connect = QPushButton(tr("Verbinden"))
+        plain = self._add_plain_choice(lay, url, "pve", c, connect)
+        self.vault_texts.append(text_label("", "hint"))
+        lay.addWidget(self.vault_texts[-1])
         status = text_label("", "hint")
 
         def save(then: Callable[[], None] | None = None) -> None:
             self._save_online("proxmox", "pve", boxes, status, token, then, pve_url=url.text(), pve_token_id=ident.text(),
-                              pve_token=token.text())  # fmt: skip
+                              pve_token=token.text(), pve_plain=plain.isChecked() and not plain.isHidden())  # fmt: skip
 
-        self._online_buttons(lay, save, status, tr("Verbinden"))
+        self._online_buttons(lay, save, status, connect)
         self.lay.insertWidget(self.lay.count() - 1, box)
         self.setup["proxmox"] = (box, url)
 
@@ -898,16 +941,16 @@ class DisplayPage(Page):
         return w
 
     @staticmethod
-    def _online_buttons(lay: QVBoxLayout, save: Callable[[], None], status: QWidget, label: str) -> None:
+    def _online_buttons(lay: QVBoxLayout, save: Callable[[], None], status: QWidget, label: str | QPushButton) -> None:
         row = QHBoxLayout()
-        b = QPushButton(label)
+        b = QPushButton(label) if isinstance(label, str) else label
         b.clicked.connect(lambda _c: save())
         row.addWidget(b)
         row.addWidget(status, 1)
         lay.addLayout(row)
 
     def _save_online(self, page: str, prefix: str, boxes: dict[str, QCheckBox], status: Any, token: QLineEdit,
-                     then: Callable[[], None] | None, **changes: str) -> None:  # fmt: skip
+                     then: Callable[[], None] | None, **changes: str | bool) -> None:  # fmt: skip
         """Speichern, Verbindung prüfen und ein unbekanntes Zertifikat bestätigen lassen."""
 
         def checked(r: dict) -> None:
@@ -929,9 +972,17 @@ class DisplayPage(Page):
             token.clear()
             token.setPlaceholderText(tr("gespeichert, leer lassen zum Behalten") if f"{prefix}_token" in c["saved"] else "")
             self._refresh()
+            self._say_vault(c)
             check()
 
         self.api.call("lcd_config", saved, status.setText, changes={**changes, **self._with_page(boxes, page)})
+
+    def _say_vault(self, c: dict) -> None:
+        text = "" if not c["saved"] else tr("Dein Token liegt verschlüsselt im Schlüsselbund des Systems.") if c["vault"] else tr(
+            "Der Schlüsselbund des Systems ist gerade nicht erreichbar. Dein Token steht deshalb in den Einstellungen, lesbar nur für dein Benutzerkonto.")
+        for w in self.vault_texts:
+            w.setText(text)
+            w.setVisible(bool(text))
 
     def _trust(self, cert: str) -> bool:
         shown = ":".join(cert[i : i + 2] for i in range(0, 64, 2))
@@ -1371,8 +1422,11 @@ class TestPage(Page):
 
     def _logo(self) -> None:
         self.logo_button.setEnabled(False)
-        QTimer.singleShot(15000, self.logo_button, lambda: self.logo_button.setEnabled(True))
+        QTimer.singleShot(15000, self._logo_done)
         self.api.call("lcd_logo_test", None, self.logo_text.setText)
+
+    def _logo_done(self) -> None:
+        self.logo_button.setEnabled(True)
 
     def _count_keys(self) -> None:
         self.count_button.setEnabled(False)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import http.client
+import ipaddress
 import json
 import re
 import socket
@@ -18,7 +19,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from . import exporter
+from . import exporter, vault
 from .i18n import decimal, tr
 
 TIMEOUT = 5
@@ -36,6 +37,23 @@ class UnknownCertificate(Problem):
         self.fingerprint = fingerprint
 
 
+def at_home(host: str) -> bool:
+    """Gehört die Adresse zum eigenen Netz? Im Zweifel nicht."""
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." not in host or host.lower().rstrip(".").endswith((".local", ".lan", ".home", ".internal", ".box", ".arpa", ".localdomain"))
+
+
+def unencrypted(url: str, scheme: str, port: int) -> bool:
+    """Ginge das Token im Klartext durchs Netzwerk?"""
+    try:
+        kind, host, *_ = parse_url(url, scheme, port)
+    except ValueError:
+        return False
+    return kind == "http" and host != "localhost" and not host.startswith("127.") and host != "::1"
+
+
 def parse_url(text: str, scheme: str, port: int) -> tuple[str, str, int, str]:
     """(Schema, Rechner, Port, Pfad). Ohne Angabe gelten die üblichen Werte des Programms."""
     text = text.strip()
@@ -47,6 +65,9 @@ def parse_url(text: str, scheme: str, port: int) -> tuple[str, str, int, str]:
         raise ValueError(tr("Adresse nicht verstanden: {}", text)) from None
     if u.scheme not in ("http", "https") or not u.hostname or u.username or not re.fullmatch(r"[\w.:%-]+", u.hostname):
         raise ValueError(tr("Adresse nicht verstanden: {}", text))
+    if not given and scheme == "http" and not at_home(u.hostname):
+        scheme, given = "https", True  # ins Internet nie unverschlüsselt, nur weil "https://" vergessen wurde
+        u = urlsplit(f"https://{text}")
     if number is None:
         number = 443 if given and u.scheme == "https" and port == 8123 else port
     path = u.path.rstrip("/")
@@ -349,11 +370,32 @@ def _share(part: float | None, whole: float | None) -> float:
 PREFIX = {"homeassistant": "ha", "proxmox": "pve"}
 
 
-def build(page: str, c: dict) -> HomeAssistant | Proxmox | None:
+USUAL = {"ha": ("http", 8123), "pve": ("https", 8006)}  # wenn in der Adresse nichts steht
+
+
+class Waiting:
+    """Steht für einen Dienst, dessen Token gerade nicht gesendet werden kann oder darf."""
+
+    detail = ""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+    def read(self) -> Any:
+        raise Problem(self.reason)
+
+    toggle = list = check = lambda self, *_a: self.read()
+
+
+def build(page: str, c: dict) -> HomeAssistant | Proxmox | Waiting | None:
     """Aus den Einstellungen, None solange etwas fehlt."""
     p = PREFIX[page]
     if not c.get(f"{p}_url") or not c.get(f"{p}_token"):
         return None
+    if c[f"{p}_token"] == vault.MARK:
+        return Waiting(tr("Schlüsselbund gesperrt"))
+    if unencrypted(c[f"{p}_url"], *USUAL[p]) and not c.get(f"{p}_plain"):
+        return Waiting(tr("http:// ist nicht erlaubt"))
     if page == "homeassistant":
         return HomeAssistant(c["ha_url"], c["ha_token"], c.get("ha_cert", ""), c.get("ha_entities", ""))
     return Proxmox(c["pve_url"], c.get("pve_token_id", ""), c["pve_token"], c.get("pve_cert", ""))
@@ -363,9 +405,12 @@ def check_changes(changes: dict, old: dict) -> dict:
     """Prüft und ergänzt Änderungen an den Einstellungen beider Dienste."""
     out = dict(changes)
     for k, v in changes.items():
-        if k.startswith(("ha_", "pve_")) and not isinstance(v, str):
+        if k in ("ha_plain", "pve_plain"):
+            if not isinstance(v, bool):
+                raise ValueError(tr("{}: an/aus erwartet", k))
+        elif k.startswith(("ha_", "pve_")) and not isinstance(v, str):
             raise ValueError(tr("Text erwartet"))
-    for p, scheme, port in (("ha", "http", 8123), ("pve", "https", 8006)):
+    for p, (scheme, port) in USUAL.items():
         url, token = out.get(f"{p}_url"), out.get(f"{p}_token")
         if url is not None:
             out[f"{p}_url"] = url = url.strip()
@@ -373,6 +418,7 @@ def check_changes(changes: dict, old: dict) -> dict:
                 parse_url(url, scheme, port)
             if url != old.get(f"{p}_url", ""):  # anderer Server: altes Vertrauen und Token gelten nicht weiter
                 out.setdefault(f"{p}_cert", "")
+                out.setdefault(f"{p}_plain", False)  # die Erlaubnis galt nur dem alten
                 if not token:
                     out[f"{p}_token"] = ""
         if token:

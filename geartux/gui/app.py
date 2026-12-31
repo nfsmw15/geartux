@@ -35,11 +35,12 @@ from PyQt6.QtWidgets import (
 from .. import __version__, i18n, prefs
 from ..config import adopt_old_name, socket_path
 from ..i18n import tr
+from .about import AboutPage
 from .api import Api
 from .overlay import OverlayProcess
 from .pages import DisplayPage, KeysPage, Page, ProfilePage, SettingsPage, TestPage
 from .preferences import PreferencesPage, can_hide_from_taskbar
-from .widgets import KeyRecorder, gear_icon, text_label
+from .widgets import KeyRecorder, gear_icon, info_icon, text_label
 
 STYLE = """
 * { font-size: 14px; }
@@ -187,7 +188,7 @@ class Window(QMainWindow):
         self.overlay = OverlayProcess()
         self._quitting = False
         self.restart = False  # nach dem Schließen mit der neuen Fassung weitermachen
-        self._new_seen = ""
+        self._new_seen = self._announced = ""
         self._may_restart_service = not demo
         self._last = ("", "")  # zuletzt gezeigtes Gerät und dessen Reiter
         if not demo:
@@ -230,6 +231,12 @@ class Window(QMainWindow):
         self.prefs_button.setCheckable(True)
         self.prefs_button.clicked.connect(self._show_prefs)
         s.addWidget(self.prefs_button)
+        self.about_button = QPushButton(info_icon(), tr(" Über GearTux"))
+        self.about_button.setObjectName("sidebutton")
+        self.about_button.setIconSize(QSize(20, 20))
+        self.about_button.setCheckable(True)
+        self.about_button.clicked.connect(self._show_about)
+        s.addWidget(self.about_button)
 
         self.stack = QStackedWidget()
         self.empty = QLabel()
@@ -239,6 +246,12 @@ class Window(QMainWindow):
         self.stack.addWidget(self.empty)
         self.prefs_page = PreferencesPage(self.prefs, self._prefs_changed)
         self.stack.addWidget(self.prefs_page)
+        self.about_page = AboutPage(self.app_icon(), lambda: self.prefs["updates"])
+        self.about_page.found.connect(self._update_found)
+        self.about_page.installed.connect(lambda: self._check_update(installed=True))
+        self.stack.addWidget(self.about_page)
+        if not demo:
+            self.about_page.start()
         self.toast = text_label("", "toast")
         self.toast.hide()
         self._toast_timer = QTimer(self, singleShot=True, interval=8000)
@@ -285,7 +298,7 @@ class Window(QMainWindow):
         """Nach einem Update läuft hier noch die alte Fassung. installed: die neue ist sicher vollständig auf der Platte."""
         new = installed_version()
         seen, self._new_seen = self._new_seen, new
-        if new == __version__ or not (installed or seen == new):
+        if new == __version__ or not (installed or seen == new) or self.about_page.busy:
             return
         typing = QApplication.focusWidget()
         busy = typing.isModified() if isinstance(typing, QLineEdit) else typing.document().isModified() if isinstance(typing, QPlainTextEdit) else False
@@ -330,16 +343,31 @@ class Window(QMainWindow):
         if can_hide_from_taskbar() and self.isVisible():
             skip_taskbar(int(self.winId()), not self.prefs["taskbar"])
 
+    def _update_found(self, release: Any) -> None:
+        self.about_button.setText(tr(" Update auf {}", release.version))
+        self.about_button.setStyleSheet("color: #4db8ff;")
+        if self.tray.isVisible() and release.version != self._announced:
+            self._announced = release.version
+            self.tray.showMessage(tr("Neue Version von GearTux"), tr("Version {} ist da.", release.version), self.app_icon())
+
+    def _show_about(self) -> None:
+        self.about_page.refresh()
+        self._show_side(self.about_page)
+
     def _show_prefs(self) -> None:
+        self.prefs_page.refresh()
+        self._show_side(self.prefs_page)
+
+    def _show_side(self, page: QWidget) -> None:
         old = self.stack.currentWidget()
         if isinstance(old, DeviceView):
             old.activate(False)
         self.list.blockSignals(True)
         self.list.setCurrentRow(-1)
         self.list.blockSignals(False)
-        self.prefs_button.setChecked(True)
-        self.prefs_page.refresh()
-        self.stack.setCurrentWidget(self.prefs_page)
+        self.prefs_button.setChecked(page is self.prefs_page)
+        self.about_button.setChecked(page is self.about_page)
+        self.stack.setCurrentWidget(page)
 
     def showEvent(self, e: Any) -> None:
         super().showEvent(e)
@@ -433,7 +461,8 @@ class Window(QMainWindow):
         self.issues.setVisible(bool(st["issues"]))
         self.other.setText(tr("Erkannt, aber nicht steuerbar:\n") + "\n".join(st["unsupported"]))
         self.other.setVisible(bool(st["unsupported"]))
-        if self.stack.currentWidget() is self.prefs_page:
+        self.about_page.set_devices(st["devices"])
+        if self.stack.currentWidget() in (self.prefs_page, self.about_page):
             pass  # die Seite bleibt offen, auch wenn sich Geräte ändern
         elif ids:
             self.list.setCurrentRow(ids.index(current) if current in ids else 0)
@@ -479,6 +508,7 @@ class Window(QMainWindow):
                 v.tabs.setCurrentIndex(max(0, next((i for i in range(v.tabs.count()) if v.tabs.tabText(i) == self._last[1]), 0)))
         old = self.stack.currentWidget()
         self.prefs_button.setChecked(False)
+        self.about_button.setChecked(False)
         if old is v:
             return
         if isinstance(old, DeviceView):

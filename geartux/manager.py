@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import logging
 import os
@@ -14,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config as cfg
-from . import controls, g19, lcd, macros, mic, mumble, online, space, teamspeak, teamspeak6, tools
+from . import controls, g19, lcd, macros, mic, mumble, online, space, teamspeak, teamspeak6, tools, vault
 from .focus import Watcher, app_name, candidates, enable_gnome_extension, running
 from .hidpp import CenturionDevice, Channel, DeviceOffline, FeatureDevice, HidppError, NotSupported
 from .hidraw import HidrawInfo, HidrawTransport, Transport, enumerate_hidraw
@@ -122,8 +123,12 @@ class Manager:
         emit: Callable[[dict], None] = lambda _e: None,
         find_space: Callable[[], space.Client | None] = space.connect,
         mic_audio: Callable[[int, mic.Listener], mic.Audio] = mic.PulseAudio,
+        secrets: Any = None,
     ):
         self.config = config
+        self.vault = secrets or vault.Vault()
+        self._vault_wake, self._vault_idle = threading.Event(), threading.Event()
+        self.vault_state = ""  # "", "locked" oder "missing"
         self.emit = emit
         self.engine = engine or macros.MacroEngine()
         self._enumerate, self._open, self._find_g19 = enumerate_nodes, open_node, find_g19
@@ -145,11 +150,70 @@ class Manager:
         self._shown: dict[str, str | None] = {}  # zuletzt gemeldete Belegung je Gerät
         self.watcher: Watcher | None = None
         self._extension_seen = False
+        self._unlocking = False
         self._windows: list[tuple[str, str, int]] = []  # offene Fenster laut GNOME-Erweiterung
         self._threads = [
             threading.Thread(target=self._worker, name="manager", daemon=True),
             threading.Thread(target=self._ticker, name="ticker", daemon=True),
+            threading.Thread(target=self._vault_loop, name="vault", daemon=True),
         ]
+
+    # -- Schlüsselbund -----------------------------------------------------------------------
+    def _vault_loop(self) -> None:
+        """Eigener Thread: der Schlüsselbund kann beim Anmelden noch fehlen und darf sonst nichts aufhalten."""
+        wait = 3
+        while not self._stop.is_set():
+            self._vault_wake.clear()
+            try:
+                self._sync_vault()
+                self.vault_state = ""
+            except (vault.Locked, vault.Unavailable) as e:
+                state = "locked" if isinstance(e, vault.Locked) else "missing"
+                if state != self.vault_state:
+                    log.info("Schlüsselbund %s", "gesperrt" if state == "locked" else f"nicht nutzbar: {e}")
+                self.vault_state = state
+            self._vault_idle.set()
+            self._vault_wake.wait(wait if self.vault_state else None)
+            wait = min(60, wait * 2)
+
+    def _sync_vault(self) -> None:
+        """Bringt Token in den Schlüsselbund und holt sie nach dem Start von dort."""
+        for k in cfg.SECRETS:
+            with self._lock:
+                value, kept = self.config.data["lcd"].get(k, ""), self.config.vaulted.get(k, "")
+            if value != vault.MARK and value == kept:
+                continue
+            if value == vault.MARK:
+                new = self.vault.get(k)
+            elif value:
+                self.vault.put(k, value)
+                if self.vault.get(k) != value:  # erst wenn es dort sicher liegt, verschwindet es aus der Datei
+                    raise vault.Unavailable("Eintrag nicht lesbar")
+                new = value
+            else:
+                self.vault.delete(k)
+                new = ""
+            with self._lock:
+                c = self.config.data["lcd"]
+                if c.get(k, "") != value:
+                    self._vault_wake.set()  # inzwischen geändert, gleich noch einmal
+                    continue
+                c[k] = self.config.vaulted[k] = new
+                self.config.save()
+                c, dev = dict(c), self.g19
+            if dev and value == vault.MARK:
+                dev.display.configure(c)
+
+    def _unlock_vault(self) -> None:
+        def run() -> None:
+            with contextlib.suppress(vault.Locked, vault.Unavailable):
+                self.vault.unlock()
+            self._unlocking = False
+            self._vault_wake.set()
+
+        if not self._unlocking:
+            self._unlocking = True
+            threading.Thread(target=run, daemon=True).start()
 
     # -- Lebenszyklus ------------------------------------------------------------------------
     def start(self) -> None:
@@ -158,6 +222,7 @@ class Manager:
 
     def stop(self) -> None:
         self._stop.set()
+        self._vault_wake.set()
         if self.watcher:
             self.watcher.stop()
         self._tasks.put(None)
@@ -1038,14 +1103,20 @@ class Manager:
                 raise ValueError(tr("Befehl oder Abstand ungültig"))
             c = self.config.data["lcd"]
             changes = online.check_changes(changes, c)
+            c.update(changes)
+        if any(k in changes for k in cfg.SECRETS) and self._threads[2].is_alive():  # möglichst gar nicht erst im Klartext auf die Platte
+            self._vault_idle.clear()
+            self._vault_wake.set()
+            self._vault_idle.wait(3)
+        with self._lock:
             if changes:
-                c.update(changes)
                 self.config.save()
-            c, dev = dict(c), self.g19
+            c, dev = dict(self.config.data["lcd"]), self.g19
+            safe = all(c.get(k, "") == self.config.vaulted.get(k, "") for k in cfg.SECRETS)
         # Außerhalb der Sperre: das Zeichnen hält die des Displays und fragt seinerseits hier nach
         if changes and dev:
             dev.display.configure(c)
-        return {**lcd.DEFAULTS, **c, **{k: "" for k in lcd.SECRETS}, "saved": [k for k in lcd.SECRETS if c.get(k)],
+        return {**lcd.DEFAULTS, **c, **{k: "" for k in cfg.SECRETS}, "saved": [k for k in cfg.SECRETS if c.get(k)], "vault": safe,
                 "themes": [{"value": k, "label": v.label} for k, v in lcd.THEMES.items()],
                 "available": [{"value": k, "label": v} for k, v in lcd.PAGES.items()]}  # fmt: skip
 
@@ -1054,6 +1125,10 @@ class Manager:
             raise ValueError(tr("Unbekannte Seite: {}", page))
         with self._lock:
             source = online.build(page, self.config.data["lcd"])
+            locked = self.config.data["lcd"].get(f"{online.PREFIX[page]}_token") == vault.MARK
+        if locked and self.vault_state == "locked":
+            self._unlock_vault()
+            raise ValueError(tr("Der Schlüsselbund ist gesperrt. Entsperre ihn in der Abfrage des Systems und versuche es dann noch einmal."))
         if not source:
             raise ValueError(tr("Adresse oder Token fehlt noch"))
         return source

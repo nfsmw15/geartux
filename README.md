@@ -92,10 +92,21 @@ g19daemon, Solaar und Piper bitte vorher schließen. Zwei Programme am selben Ge
   Programm nicht, dort schaltet man im Fenster oder am Display um.
 - Das PRO X Wireless spielt die eigene Stimme nur ein, solange ein Programm das Mikrofon benutzt. GearTux hält es deshalb
   offen. Aufgenommen wird nichts, und abschalten lässt es sich auch.
-- Token für Home Assistant und Proxmox liegen unverschlüsselt in `~/.config/geartux/config.json`. Lesen kann die Datei nur das
-  eigene Benutzerkonto.
-- Damit GearTux ohne root läuft, bekommt die angemeldete Person Zugriff auf Logitech-Geräte und `/dev/uinput`. Andere
-  Programme unter demselben Konto können darüber ebenfalls Eingaben mitlesen oder Tasten auslösen.
+
+## Updates
+
+GearTux sieht täglich bei GitHub nach einer neuen Version und zeigt sie links unten an. Unter „Über GearTux“ installierst du sie mit
+einem Klick, das System fragt dabei nach deinem Passwort. Die Suche lässt sich unter „Einstellungen“ abschalten.
+
+## Sicherheit
+
+- Der Dienst läuft ohne Root-Rechte, öffnet keinen Port und ist nur für dein Benutzerkonto erreichbar.
+- Token für Home Assistant und Proxmox liegen im Schlüsselbund des Systems. Gibt es keinen, stehen sie in einer Datei, die nur dein
+  Konto lesen kann.
+- Adressen mit `http://` übertragen das Token lesbar. GearTux sendet es erst, wenn du das mit einem Kästchen ausdrücklich erlaubst.
+- Texte auf G-Tasten stehen unverschlüsselt in den Einstellungen. Lege dort keine Passwörter ab.
+- Damit Einstellungen und Makros ohne Root gehen, bekommt das angemeldete Benutzerkonto Zugriff auf Logitech-Geräte und die virtuelle
+  Tastatur (`/dev/uinput`). Das gilt dann für alle Programme dieses Kontos.
 
 ## Sprache
 

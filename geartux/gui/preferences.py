@@ -26,6 +26,8 @@ GROUPS = (
         ("taskbar", tr("Fenster in der Leiste neben anderen Programmen zeigen"), ""),
     )),
     (tr("Hinweise"), (("battery_warning", tr("Bei schwachem Akku melden"), tr("Ab 15 %, über das Symbol im Infobereich.")),)),
+    ("Updates", (("updates", tr("Täglich nach Updates suchen"),
+                  tr("Fragt bei GitHub nach. Installiert wird nur, wenn du es unter „Über GearTux“ anklickst.")),)),
 )  # fmt: skip
 
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>GearTux</vendor>
+  <vendor_url>https://github.com/nfsmw15/geartux</vendor_url>
+  <action id="io.github.nfsmw15.geartux.update">
+    <description>Update GearTux</description>
+    <description xml:lang="de">GearTux aktualisieren</description>
+    <message>Authentication is required to install the new version of GearTux</message>
+    <message xml:lang="de">Zum Installieren der neuen Fassung von GearTux ist dein Passwort nötig</message>
+    <icon_name>geartux</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/share/geartux/install-update</annotate>
+  </action>
+</policyconfig>

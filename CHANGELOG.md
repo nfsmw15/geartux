@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.10.0
+
+- Neue Seite „Über GearTux“ mit Version, Anleitung, Lizenz, Datenschutz und Angaben für Fehlermeldungen
+- Updates: GearTux sucht täglich bei GitHub und installiert die neue Version auf Knopfdruck. Die Suche lässt sich abschalten
+- Token für Home Assistant und Proxmox liegen jetzt im Schlüsselbund des Systems, vorhandene ziehen von selbst um
+- Öffentliche Adressen ohne `https://` davor werden verschlüsselt angesprochen
+- Behoben: „Display neu starten“ beendete das Fenster
+- Unverschlüsselte Adressen (`http://`) funktionieren erst, wenn du das mit einem Kästchen ausdrücklich erlaubst. Das gilt auch für bereits eingerichtete
+- New "About GearTux" page and one-click updates
+
 ## 0.9.0
 
 - Oberfläche, Display und Kommandozeile gibt es jetzt auch auf Englisch. GearTux richtet sich nach dem Desktop, umstellen geht unter Einstellungen

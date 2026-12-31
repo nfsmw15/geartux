@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, QSignalBlocker, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QKeyEvent, QPainter, QPainterPath, QPixmap, QTransform
+from PyQt6.QtGui import QColor, QIcon, QKeyEvent, QPainter, QPainterPath, QPen, QPixmap, QTransform
 from PyQt6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -50,6 +50,21 @@ def gear_icon(color: str = "#dfe5ec") -> QIcon:
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.translate(48, 48)
     p.fillPath(shape.subtracted(hole), QColor(color))
+    p.end()
+    return QIcon(pix)
+
+
+def info_icon(color: str = "#dfe5ec") -> QIcon:
+    pix = QPixmap(96, 96)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(color), 9))
+    p.drawEllipse(QPointF(48, 48), 40, 40)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(color))
+    p.drawEllipse(QPointF(48, 28), 6, 6)
+    p.drawRoundedRect(QRectF(43, 41, 10, 32), 4, 4)
     p.end()
     return QIcon(pix)
 

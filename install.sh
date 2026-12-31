@@ -10,7 +10,8 @@ if [ "${1:-}" = --uninstall ]; then
     rm -rf /usr/share/geartux
     rm -f /usr/bin/geartux /usr/lib/udev/rules.d/70-geartux.rules /usr/lib/modules-load.d/geartux.conf \
         /usr/lib/systemd/user/geartux.service /usr/share/applications/geartux.desktop \
-        /usr/share/icons/hicolor/scalable/apps/geartux.svg
+        /usr/share/icons/hicolor/scalable/apps/geartux.svg \
+        /usr/share/polkit-1/actions/io.github.nfsmw15.geartux.policy
     rm -f /etc/xdg/autostart/geartux.desktop /usr/share/icons/hicolor/48x48/apps/geartux.png \
         /usr/share/icons/hicolor/128x128/apps/geartux.png
     rm -rf /usr/share/gnome-shell/extensions/geartux@geartux \

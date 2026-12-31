@@ -4,7 +4,7 @@ import pytest
 
 os.environ["GEARTUX_LANG"] = "de"  # vor dem Laden von geartux, die Texte stehen danach fest
 
-from geartux import macros, sim
+from geartux import macros, sim, update, vault
 from geartux.config import Config
 from geartux.manager import Manager
 
@@ -13,6 +13,7 @@ from geartux.manager import Manager
 def _dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr(update, "LATEST", "http://127.0.0.1:9/")  # Tests fragen nie wirklich bei GitHub
 
 
 @pytest.fixture
@@ -25,6 +26,7 @@ def rig(tmp_path):
             self.kb = sim.LogKeyboard()
             self.m = None
             self.mic_audio = []
+            self.vault = vault.Memory()
 
         def plug(self, pid, transport, name="Gerät"):
             i = sim.info(f"/dev/sim{len(self.nodes)}", pid, name)
@@ -51,6 +53,7 @@ def rig(tmp_path):
                 self.events.append,
                     lambda: self.space.connect() if self.space else None,
                 self.open_mic,
+                self.vault,
             )
             self.m.start()
             return self.m

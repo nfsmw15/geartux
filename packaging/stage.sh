@@ -12,6 +12,8 @@ done
 sh "$src/mumble-plugin/build.sh" "$app/geartux" || echo "Ohne C++-Compiler und Qt-5-Entwicklungsdateien geht Mumble nur eingeschränkt." >&2
 chmod 644 "$app/geartux/"*.so 2>/dev/null || true
 install -Dm755 "$src/data/geartux.sh" "$to/usr/bin/geartux"
+install -Dm755 "$src/data/install-update" "$app/install-update"
+install -Dm644 "$src/data/geartux.policy" "$to/usr/share/polkit-1/actions/io.github.nfsmw15.geartux.policy"
 install -Dm644 "$src/data/70-geartux.rules" "$to/usr/lib/udev/rules.d/70-geartux.rules"
 install -Dm644 "$src/data/geartux-modules.conf" "$to/usr/lib/modules-load.d/geartux.conf"
 install -Dm644 "$src/data/geartux.service" "$to/usr/lib/systemd/user/geartux.service"

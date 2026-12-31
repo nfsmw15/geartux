@@ -22,8 +22,8 @@ Priority: optional
 Architecture: all
 Maintainer: GearTux <geartux@localhost>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: python3 (>= 3.10), python3-pyqt6, python3-pil, python3-usb, python3-websocket, libxcb-cursor0, udev, systemd, kmod, fonts-dejavu-core, x11-utils, spacenavd, pulseaudio-utils
-Recommends: qt6-wayland, playerctl, iputils-ping
+Depends: python3 (>= 3.10), python3-pyqt6, python3-pil, python3-usb, python3-websocket, python3-secretstorage, libxcb-cursor0, udev, systemd, kmod, fonts-dejavu-core, x11-utils, spacenavd, pulseaudio-utils
+Recommends: pkexec | policykit-1, qt6-wayland, playerctl, iputils-ping
 Conflicts: logipilot, pultwerk
 Replaces: logipilot, pultwerk
 Description: Logitech device manager (Verwaltung für Logitech-Geräte)
