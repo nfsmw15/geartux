@@ -1,5 +1,5 @@
 [Unit]
-Description=GearTux, Verwaltung für Logitech-Geräte
+Description=GearTux, Logitech device manager
 StartLimitIntervalSec=0
 
 [Service]

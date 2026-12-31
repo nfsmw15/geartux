@@ -7,9 +7,7 @@ a G19 and an old g19daemon that was the only thing left for it. By now it covers
 
 You don't need a terminal to use it. Once installed, GearTux starts when you log in and lives in the system tray.
 
-**The interface is German only for now.** If you'd like to help with a translation, open an issue.
-
-![Onboard profiles of a G502](docs/maus.png)
+![Onboard profiles of a G502](docs/mouse.png)
 
 ## What works
 
@@ -29,7 +27,7 @@ PRO X Wireless you can also see whether the microphone is muted.
 G-keys and the SpaceMouse can behave differently in each application. Common commands for SolidCraft, FreeCAD and Blender are
 already included.
 
-Every device has a test tab ("Test") that shows key presses and can cycle through the LEDs.
+Every device has a test tab that shows key presses and can cycle through the LEDs.
 
 ### Tried with
 
@@ -43,7 +41,7 @@ a 3.5 mm jack have nothing to configure.
 
 ## The G19 display
 
-![Proxmox, Mumble and the channel list on the display](docs/display.png)
+![Proxmox, Mumble and the channel list on the display](docs/display.en.png)
 
 Clock, system load, media, devices with battery level, G-keys, processes, drives, server reachability, Home Assistant,
 Proxmox, TeamSpeak, Mumble, stopwatch, timer, a picture, or the output of any command you like.
@@ -53,6 +51,8 @@ Left and right switch pages; up, down and OK control the current one.
 - **Home Assistant:** shows the entities you pick and switches lights, sockets, covers, scenes and scripts. Locks, doors and
   gates are display-only on purpose.
 - **Proxmox:** nodes, VMs, containers, storage and backups. Read-only, an API token with the PVEAuditor role is enough.
+  Proxmox doesn't report temperatures. To see them, install `prometheus-node-exporter` on the nodes.
+- **TeamSpeak messages:** who joins or leaves your channel, plus chat messages. Both can be turned off.
 - **TeamSpeak 3:** people in your channel, mute, switch channels. Needs the ClientQuery addon.
 - **TeamSpeak 6:** people and mute. Turn on "Remote Apps" and allow GearTux. To mute, add an action once in TeamSpeak's key
   bindings and press the menu entry on the display instead of a key. Switching channels isn't possible, the API doesn't
@@ -93,6 +93,11 @@ Close g19daemon, Solaar and Piper first. Two programs talking to the same device
 - To run without root, the logged-in user gets access to Logitech devices and `/dev/uinput`. Other programs running as that
   user can therefore read input from those devices or trigger key presses as well.
 
+## Language
+
+English and German. GearTux follows the desktop, you can change it under Settings. Another language is a single file: copy
+`geartux/lang/en.json` and translate the right-hand side. The code and its comments are in German.
+
 ## Command line
 
 Optional:
@@ -100,7 +105,7 @@ Optional:
 ```bash
 geartux list
 geartux set g502 dpi 1600
-geartux mumble raum Hall/Workshop
+geartux mumble room Hall/Workshop
 ```
 
 `geartux demo` opens the interface with simulated devices.

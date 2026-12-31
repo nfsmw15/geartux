@@ -24,6 +24,8 @@ import time
 from collections.abc import Callable
 from typing import Any, Protocol
 
+from .i18n import tr
+
 log = logging.getLogger(__name__)
 
 PIDS = {0x0ABA}  # nur hier ist das Verhalten belegt
@@ -291,7 +293,7 @@ class PulseAudio:
         try:
             self._events = self._start("pactl", "subscribe")
         except OSError:
-            self._to.system(False, "Für Mithören und Stumm-Anzeige fehlt das Paket „pulseaudio-utils“")
+            self._to.system(False, tr("Für Mithören und Stumm-Anzeige fehlt das Paket „pulseaudio-utils“"))
             return
         self._refresh()
 
@@ -328,9 +330,9 @@ class PulseAudio:
                 self._record(name)
             self._to.system(own[name].get("Mute") == "yes", "")
         elif tags:
-            self._to.system(False, "Das Mikrofon ist in den Klangeinstellungen abgeschaltet. Bitte ein Profil mit Mikrofon wählen")
+            self._to.system(False, tr("Das Mikrofon ist in den Klangeinstellungen abgeschaltet. Bitte ein Profil mit Mikrofon wählen"))
         else:
-            self._to.system(False, "Das Audiosystem kennt das Mikrofon nicht")
+            self._to.system(False, tr("Das Audiosystem kennt das Mikrofon nicht"))
 
     def _record(self, name: str) -> None:
         self._to.stream_changed()

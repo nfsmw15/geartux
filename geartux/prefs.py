@@ -7,9 +7,12 @@ import os
 from pathlib import Path
 from typing import Any
 
+from . import i18n
 from .config import config_dir, write_atomic
+from .i18n import tr
 
 DEFAULTS: dict[str, Any] = {
+    "language": "auto",
     "autostart": True,  # Dienst und Leistensymbol bei der Anmeldung starten
     "tray": True,  # Symbol im Infobereich
     "window_at_login": False,  # Fenster bei der Anmeldung öffnen
@@ -20,9 +23,10 @@ DEFAULTS: dict[str, Any] = {
     "overlay_corner": "bottom",
 }
 CHOICES = {
-    "overlay": {"change": "Kurz beim Umschalten", "always": "Immer", "off": "Nie"},
-    "overlay_corner": {"bottom": "Unten Mitte", "top": "Oben Mitte", "top-left": "Oben links", "top-right": "Oben rechts",
-                       "bottom-left": "Unten links", "bottom-right": "Unten rechts"},
+    "language": {"auto": tr("Wie der Desktop"), **i18n.available()},
+    "overlay": {"change": tr("Kurz beim Umschalten"), "always": tr("Immer"), "off": tr("Nie")},
+    "overlay_corner": {"bottom": tr("Unten Mitte"), "top": tr("Oben Mitte"), "top-left": tr("Oben links"), "top-right": tr("Oben rechts"),
+                       "bottom-left": tr("Unten links"), "bottom-right": tr("Unten rechts")},
 }  # fmt: skip
 
 

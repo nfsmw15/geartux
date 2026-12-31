@@ -13,6 +13,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .i18n import tr
+
 
 class Feed:
     """Ruft fn höchstens alle `every` Sekunden im Hintergrund auf und merkt sich das Ergebnis."""
@@ -113,10 +115,10 @@ def parse_servers(text: str) -> list[tuple[str, str, int | None]]:
         m = re.fullmatch(r"\[?([^\[\]]+?)\]?:(\d+)", address) if address.count(":") == 1 or "]" in address else None
         host, port = (m[1], int(m[2])) if m else (address.strip("[]"), None)
         if not re.fullmatch(r"[\w.:%-]+", host) or host.startswith("-") or port is not None and not 0 < port < 65536:
-            raise ValueError(f"Adresse nicht verstanden: {address}")
+            raise ValueError(tr("Adresse nicht verstanden: {}", address))
         out.append((" ".join(words) or host, host, port))
     if len(out) > 12:
-        raise ValueError("Höchstens 12 Server")
+        raise ValueError(tr("Höchstens 12 Server"))
     return out
 
 
@@ -162,6 +164,6 @@ def command_output(command: str) -> str:
     except subprocess.TimeoutExpired:
         os.killpg(p.pid, signal.SIGKILL)
         p.communicate()
-        return "Der Befehl hat nach 10 s nicht geantwortet"
+        return tr("Der Befehl hat nach 10 s nicht geantwortet")
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out[:4000].decode("utf-8", "replace")).expandtabs(4)
-    return text.strip("\n") or "(keine Ausgabe)"
+    return text.strip("\n") or tr("(keine Ausgabe)")

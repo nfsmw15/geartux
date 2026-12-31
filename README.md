@@ -54,7 +54,8 @@ Mit Links und Rechts wechselt man die Seite, Hoch, Runter und OK bedienen sie.
 - **Home Assistant:** zeigt ausgewählte Entitäten und schaltet Lichter, Steckdosen, Rollläden, Szenen und Skripte.
   Schlösser, Türen und Tore werden absichtlich nur angezeigt.
 - **Proxmox:** Knoten, VMs, Container, Speicher und Sicherungen. GearTux liest nur, ein API-Token mit der Rolle PVEAuditor
-  genügt.
+  genügt. Temperaturen verrät Proxmox nicht. Wer sie sehen will, installiert auf den Knoten `prometheus-node-exporter`.
+- **Meldungen aus TeamSpeak:** wer deinen Raum betritt oder verlässt, dazu Chatnachrichten. Beides lässt sich abschalten.
 - **TeamSpeak 3:** Leute im Raum, stumm schalten, Raum wechseln. Das Addon ClientQuery muss an sein.
 - **TeamSpeak 6:** Leute anzeigen und stumm schalten. „Remote Apps“ einschalten und GearTux erlauben. Zum Stummschalten
   einmalig in den Tastenbelegungen von TeamSpeak eine Aktion anlegen und statt einer Taste den Menüpunkt am Display
@@ -95,6 +96,11 @@ g19daemon, Solaar und Piper bitte vorher schließen. Zwei Programme am selben Ge
   eigene Benutzerkonto.
 - Damit GearTux ohne root läuft, bekommt die angemeldete Person Zugriff auf Logitech-Geräte und `/dev/uinput`. Andere
   Programme unter demselben Konto können darüber ebenfalls Eingaben mitlesen oder Tasten auslösen.
+
+## Sprache
+
+Deutsch und Englisch. GearTux nimmt die Sprache des Desktops, ändern lässt sie sich unter „Einstellungen“. Eine weitere Sprache ist
+eine einzige Datei: `geartux/lang/en.json` kopieren und die rechte Seite übersetzen.
 
 ## Kommandozeile
 

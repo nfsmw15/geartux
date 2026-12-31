@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.9.0
+
+- Oberfläche, Display und Kommandozeile gibt es jetzt auch auf Englisch. GearTux richtet sich nach dem Desktop, umstellen geht unter Einstellungen
+- TeamSpeak 3 und 6: Meldungen am Display, wenn jemand den Raum betritt oder verlässt, und bei Chatnachrichten
+- Proxmox: Temperaturen der Knoten, wenn dort der `prometheus-node-exporter` läuft
+- Test, ob das Logitech-Logo der G19 nach einem Neustart des Displays wieder erscheint
+- English translation of the window, the display and the command line
+
 ## 0.8.2
 
 - Mumble: Unterräume stehen eingerückt unter ihrem Raum, in der Reihenfolge von Mumble

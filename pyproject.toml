@@ -16,7 +16,7 @@ geartux = "geartux.cli:main"
 
 [tool.setuptools]
 packages = ["geartux", "geartux.gui"]
-package-data = { "geartux.gui" = ["*.png"] }
+package-data = { "geartux" = ["lang/*.json"], "geartux.gui" = ["*.png"] }
 
 [tool.setuptools.dynamic]
 version = { attr = "geartux.__version__" }

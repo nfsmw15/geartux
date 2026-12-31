@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from .i18n import tr
+
 LOGITECH = 0x046D
 SYS_HIDRAW = Path("/sys/class/hidraw")
 
@@ -107,18 +109,18 @@ class HidrawTransport:
 
     def write(self, data: bytes) -> None:
         if self._fd < 0:
-            raise OSError("Gerät geschlossen")
+            raise OSError(tr("Gerät geschlossen"))
         os.write(self._fd, data)
 
     def read(self, timeout: float) -> bytes | None:
         if self._fd < 0:
-            raise OSError("Gerät geschlossen")
+            raise OSError(tr("Gerät geschlossen"))
         ready, _, _ = select.select([self._fd], [], [], timeout)
         if not ready:
             return None
         data = os.read(self._fd, 64)
         if not data:
-            raise OSError("Gerät getrennt")
+            raise OSError(tr("Gerät getrennt"))
         return data
 
     def close(self) -> None:

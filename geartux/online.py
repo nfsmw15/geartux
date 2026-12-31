@@ -18,6 +18,9 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote, urlsplit
 
+from . import exporter
+from .i18n import decimal, tr
+
 TIMEOUT = 5
 MAX_ANSWER = 16 << 20
 MAX_ENTITIES = 30
@@ -29,7 +32,7 @@ class Problem(Exception):
 
 class UnknownCertificate(Problem):
     def __init__(self, fingerprint: str):
-        super().__init__("Zertifikat noch nicht bestätigt")
+        super().__init__(tr("Zertifikat noch nicht bestätigt"))
         self.fingerprint = fingerprint
 
 
@@ -41,9 +44,9 @@ def parse_url(text: str, scheme: str, port: int) -> tuple[str, str, int, str]:
         u = urlsplit(text if given else f"{scheme}://{text}")
         number = u.port
     except ValueError:
-        raise ValueError(f"Adresse nicht verstanden: {text}") from None
+        raise ValueError(tr("Adresse nicht verstanden: {}", text)) from None
     if u.scheme not in ("http", "https") or not u.hostname or u.username or not re.fullmatch(r"[\w.:%-]+", u.hostname):
-        raise ValueError(f"Adresse nicht verstanden: {text}")
+        raise ValueError(tr("Adresse nicht verstanden: {}", text))
     if number is None:
         number = 443 if given and u.scheme == "https" and port == 8123 else port
     path = u.path.rstrip("/")
@@ -53,7 +56,7 @@ def parse_url(text: str, scheme: str, port: int) -> tuple[str, str, int, str]:
 def check_token(token: str) -> str:
     token = token.strip()
     if not re.fullmatch(r"[!-~]{8,2000}", token):
-        raise ValueError("Das Token ist unvollständig oder enthält Leerzeichen")
+        raise ValueError(tr("Das Token ist unvollständig oder enthält Leerzeichen"))
     return token
 
 
@@ -112,25 +115,25 @@ class Api:
         except Problem:
             raise
         except socket.gaierror:
-            raise Problem("Name nicht gefunden") from None
+            raise Problem(tr("Name nicht gefunden")) from None
         except TimeoutError:
-            raise Problem("Keine Antwort") from None
+            raise Problem(tr("Keine Antwort")) from None
         except ssl.SSLError:
-            raise Problem("Keine gültige HTTPS-Verbindung") from None
+            raise Problem(tr("Keine gültige HTTPS-Verbindung")) from None
         except (OSError, http.client.HTTPException):
-            raise Problem("Nicht erreichbar") from None
+            raise Problem(tr("Nicht erreichbar")) from None
         if r.status == 404:
             return None
         if r.status == 401:
-            raise Problem("Token abgelehnt")
+            raise Problem(tr("Token abgelehnt"))
         if r.status == 403:
-            raise Problem("Rechte reichen nicht")
+            raise Problem(tr("Rechte reichen nicht"))
         if not 200 <= r.status < 300:
-            raise Problem(f"Fehler {r.status} vom Server")
+            raise Problem(tr("Fehler {} vom Server", r.status))
         try:
             return json.loads(raw)
         except ValueError:
-            raise Problem("Unerwartete Antwort vom Server") from None
+            raise Problem(tr("Unerwartete Antwort vom Server")) from None
 
 
 def safe(fn: Callable[[], Any]) -> Callable[[], Any]:
@@ -142,7 +145,7 @@ def safe(fn: Callable[[], Any]) -> Callable[[], Any]:
         except Problem as e:
             return e
         except (KeyError, TypeError, ValueError, AttributeError):
-            return Problem("Unerwartete Antwort vom Server")
+            return Problem(tr("Unerwartete Antwort vom Server"))
 
     return run
 
@@ -151,12 +154,12 @@ def safe(fn: Callable[[], Any]) -> Callable[[], Any]:
 SWITCH = {"light": "toggle", "switch": "toggle", "input_boolean": "toggle", "fan": "toggle", "cover": "toggle",
           "scene": "turn_on", "script": "turn_on", "button": "press", "input_button": "press"}  # fmt: skip
 STATES = {
-    "on": "an", "off": "aus", "unavailable": "nicht verfügbar", "unknown": "unbekannt", "open": "offen", "closed": "zu",
-    "opening": "öffnet", "closing": "schließt", "home": "zu Hause", "not_home": "unterwegs", "idle": "bereit",
-    "playing": "spielt", "paused": "Pause", "heat": "heizt", "cool": "kühlt", "auto": "Automatik", "locked": "verriegelt",
-    "unlocked": "offen", "above_horizon": "oben", "below_horizon": "unten", "sunny": "sonnig", "cloudy": "bewölkt",
-    "partlycloudy": "teils bewölkt", "rainy": "Regen", "pouring": "Starkregen", "snowy": "Schnee", "fog": "Nebel",
-    "clear-night": "klar", "lightning": "Gewitter", "lightning-rainy": "Gewitter", "windy": "windig",
+    "on": tr("an"), "off": tr("aus"), "unavailable": tr("nicht verfügbar"), "unknown": tr("unbekannt"), "open": tr("offen"), "closed": tr("zu"),
+    "opening": tr("öffnet"), "closing": tr("schließt"), "home": tr("zu Hause"), "not_home": tr("unterwegs"), "idle": tr("bereit"),
+    "playing": tr("spielt"), "paused": "Pause", "heat": tr("heizt"), "cool": tr("kühlt"), "auto": tr("Automatik"), "locked": tr("verriegelt"),
+    "unlocked": tr("offen"), "above_horizon": tr("oben"), "below_horizon": tr("unten"), "sunny": tr("sonnig"), "cloudy": tr("bewölkt"),
+    "partlycloudy": tr("teils bewölkt"), "rainy": tr("Regen"), "pouring": tr("Starkregen"), "snowy": tr("Schnee"), "fog": tr("Nebel"),
+    "clear-night": tr("klar"), "lightning": tr("Gewitter"), "lightning-rainy": tr("Gewitter"), "windy": tr("windig"),
 }  # fmt: skip
 OPENINGS = {"door", "window", "garage_door", "opening"}
 
@@ -167,26 +170,26 @@ def parse_entities(text: str) -> list[tuple[str, str]]:
     for line in filter(None, map(str.strip, text.splitlines())):
         *words, entity = line.split()
         if not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", entity):
-            raise ValueError(f"Entität nicht verstanden: {entity}")
+            raise ValueError(tr("Entität nicht verstanden: {}", entity))
         out.append((" ".join(words), entity))
     if len(out) > MAX_ENTITIES:
-        raise ValueError(f"Höchstens {MAX_ENTITIES} Entitäten")
+        raise ValueError(tr("Höchstens {} Entitäten", MAX_ENTITIES))
     return out
 
 
 def number(v: float) -> str:
     text = f"{v:.{1 if abs(v) >= 10 else 2}f}".rstrip("0").rstrip(".")
-    return "0" if text == "-0" else text.replace(".", ",")
+    return "0" if text == "-0" else decimal(text)
 
 
 def show_state(entity: str, state: str, attributes: dict) -> str:
     domain, kind = entity.split(".")[0], attributes.get("device_class")
     if domain in ("scene", "script", "button", "input_button") and state not in ("on", "unavailable"):
-        return "OK drücken"
+        return tr("OK drücken")
     if domain == "climate" and isinstance(attributes.get("current_temperature"), (int, float)):
         return f"{number(attributes['current_temperature'])} °C"
     if domain == "binary_sensor" and kind in OPENINGS and state in ("on", "off"):
-        return "offen" if state == "on" else "zu"
+        return tr("offen") if state == "on" else tr("zu")
     if state in STATES:
         return STATES[state]
     unit = attributes.get("unit_of_measurement") or ""
@@ -196,7 +199,7 @@ def show_state(entity: str, state: str, attributes: dict) -> str:
         pass
     if re.match(r"\d{4}-\d\d-\d\dT", state):
         try:
-            return datetime.datetime.fromisoformat(state.replace("Z", "+00:00")).astimezone().strftime("%d.%m. %H:%M")
+            return datetime.datetime.fromisoformat(state.replace("Z", "+00:00")).astimezone().strftime(tr("%d.%m. %H:%M"))
         except ValueError:
             pass
     return f"{state} {unit}".strip()
@@ -221,7 +224,7 @@ class HomeAssistant:
                 a = (s or {}).get("attributes") or {}
                 rows.append({
                     "entity": entity, "name": name or a.get("friendly_name") or entity,
-                    "text": show_state(entity, s["state"], a) if s else "gibt es nicht",
+                    "text": show_state(entity, s["state"], a) if s else tr("gibt es nicht"),
                     "on": bool(s) and s["state"] in ("on", "open", "home", "playing"),
                     "bad": not s or s["state"] == "unavailable", "switch": bool(s) and switchable(entity, a),
                 })  # fmt: skip
@@ -231,20 +234,20 @@ class HomeAssistant:
         domain = entity.split(".")[0]
         with self._make() as api:
             if api.request(f"/api/services/{domain}/{SWITCH[domain]}", {"entity_id": entity}) is None:
-                raise Problem("Schalten nicht möglich")
+                raise Problem(tr("Schalten nicht möglich"))
 
     def list(self) -> list[dict]:
         with self._make() as api:
             states = api.request("/api/states")
         if not isinstance(states, list):
-            raise Problem("Das ist kein Home Assistant")
+            raise Problem(tr("Das ist kein Home Assistant"))
         return sorted(({"id": s["entity_id"], "name": s["attributes"].get("friendly_name") or s["entity_id"],
                         "text": show_state(s["entity_id"], s["state"], s["attributes"]),
                         "switch": switchable(s["entity_id"], s["attributes"])} for s in states),
                       key=lambda e: e["name"].casefold())  # fmt: skip
 
     def check(self) -> str:
-        return f"Verbunden, {len(self.list())} Entitäten gefunden"
+        return tr("Verbunden, {} Entitäten gefunden", len(self.list()))
 
 
 # -- Proxmox VE ----------------------------------------------------------------------------------
@@ -253,9 +256,10 @@ class Proxmox:
 
     def __init__(self, url: str, token_id: str, secret: str, fingerprint: str = ""):
         if not re.fullmatch(r"[^\s@!=]+@[^\s@!=]+![^\s@!=]+", token_id):
-            raise ValueError("Die Token-ID hat die Form name@pam!geartux")
+            raise ValueError(tr("Die Token-ID hat die Form name@pam!geartux"))
         self._make = lambda: Api(parse_url(url, "https", 8006), f"PVEAPIToken={token_id}={secret}", fingerprint)
 
+        self._temperatures = exporter.Temperatures()
         self.detail = ""  # Knoten, dessen Einzelheiten gerade zu sehen sind
         self._tasks: tuple[float, list[dict]] = (0.0, [])
         self._net: dict[int, tuple[float, int, int, tuple[float, float] | None]] = {}
@@ -265,11 +269,14 @@ class Proxmox:
         with self._make() as api:
             answer = api.request("/api2/json/cluster/resources")
             if not isinstance(answer, dict) or not isinstance(answer.get("data"), list):
-                raise Problem("Das ist kein Proxmox VE")
+                raise Problem(tr("Das ist kein Proxmox VE"))
             if node := next((r["node"] for r in answer["data"] if r.get("type") == "node" and r["node"] == self.detail and r.get("status") == "online"), None):
                 more = {node: self._extra(api, f"/api2/json/nodes/{quote(node, safe='')}/status") or {}}
             if time.monotonic() - self._tasks[0] > 60 or not self._tasks[0]:
                 self._tasks = (time.monotonic(), self._extra(api, "/api2/json/cluster/tasks") or [])
+            addresses = {n.get("name"): str(n["ip"]) for n in self._extra(api, "/api2/json/cluster/status") or [] if isinstance(n, dict) and n.get("type") == "node" and n.get("ip")}
+        up = [r["node"] for r in answer["data"] if r.get("type") == "node" and r.get("status") == "online"]
+        warm = self._temperatures.read({n: addresses[n] for n in up if n in addresses})
         backups = sorted((t for t in self._tasks[1] if t.get("type") == "vzdump"), key=lambda t: -t["starttime"])
         nodes, guests, stores = [], [], {}
         for r in answer["data"]:
@@ -278,7 +285,7 @@ class Proxmox:
                     "disk": r.get("disk") or 0, "disk_total": r.get("maxdisk") or 0, "uptime": r.get("uptime") or 0, "node": r.get("node", "")}  # fmt: skip
             if kind == "node":
                 nodes.append({**base, "name": r["node"], "on": r.get("status") == "online", "mem": _share(r.get("mem"), r.get("maxmem")),
-                              "more": more.get(r["node"], {})})  # fmt: skip
+                              "more": more.get(r["node"], {}), "temp": warm.get(r["node"], {})})  # fmt: skip
             elif kind in ("qemu", "lxc") and not r.get("template"):
                 on = r.get("status") == "running"
                 guests.append({**base, "id": r["vmid"], "name": r.get("name") or str(r["vmid"]), "on": on, "mem": r.get("mem") or 0,
@@ -288,12 +295,12 @@ class Proxmox:
                 name = r["storage"] if r.get("shared") else f"{r['storage']} ({r['node']})"
                 stores[name] = {**base, "name": name, "share": _share(r.get("disk"), r["maxdisk"])}
         if not nodes:
-            raise Problem("Token darf nichts sehen")
+            raise Problem(tr("Token darf nichts sehen"))
         nodes.sort(key=lambda n: (n["on"], n["name"]))
         guests.sort(key=lambda g: (not g["on"], -round(g["cpu"]), g["id"]))
         rows = sorted(stores.values(), key=lambda s: (-s["share"], s["name"]))
         return {"nodes": nodes, "guests": guests, "full": [s for s in rows if s["share"] >= 80], "stores": [s for s in rows if s["share"] < 80],
-                "backup": [{"name": "Sicherung", "tasks": backups}] if backups else []}  # fmt: skip
+                "backup": [{"name": tr("Sicherung"), "tasks": backups}] if backups else []}  # fmt: skip
 
     @staticmethod
     def _extra(api: Api, path: str) -> Any:
@@ -318,7 +325,7 @@ class Proxmox:
 
     def check(self) -> str:
         r = self.read()
-        return f"Verbunden, {len(r['nodes'])} Knoten und {len(r['guests'])} Gäste gefunden"
+        return tr("Verbunden, {} Knoten und {} Gäste gefunden", len(r['nodes']), len(r['guests']))
 
 
 def backup_state(tasks: list[dict]) -> tuple[str, float]:
@@ -357,7 +364,7 @@ def check_changes(changes: dict, old: dict) -> dict:
     out = dict(changes)
     for k, v in changes.items():
         if k.startswith(("ha_", "pve_")) and not isinstance(v, str):
-            raise ValueError("Text erwartet")
+            raise ValueError(tr("Text erwartet"))
     for p, scheme, port in (("ha", "http", 8123), ("pve", "https", 8006)):
         url, token = out.get(f"{p}_url"), out.get(f"{p}_token")
         if url is not None:
@@ -374,7 +381,7 @@ def check_changes(changes: dict, old: dict) -> dict:
             del out[f"{p}_token"]  # leeres Feld: gespeichertes Token behalten
         cert = out.get(f"{p}_cert")
         if cert and not re.fullmatch(r"[0-9A-F]{64}", cert):
-            raise ValueError("Fingerabdruck ungültig")
+            raise ValueError(tr("Fingerabdruck ungültig"))
     if out.get("pve_token_id"):
         out["pve_token_id"] = out["pve_token_id"].strip()
         Proxmox("x", out["pve_token_id"], "")

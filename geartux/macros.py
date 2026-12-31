@@ -13,6 +13,7 @@ import threading
 import time
 
 from . import keys
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -53,12 +54,12 @@ def parse_sequence(text: str, layout: str = "us") -> list[Step]:
     for part in filter(None, (p.strip() for p in text.split(","))):
         if m := re.fullmatch(r"(\d+)\s*ms", part):
             if int(m[1]) > MAX_DELAY_MS:
-                raise ValueError(f"Pausen sind auf {MAX_DELAY_MS} ms begrenzt")
+                raise ValueError(tr("Pausen sind auf {} ms begrenzt", MAX_DELAY_MS))
             steps.append(("wait", int(m[1])))
         else:
             steps.append(("combo", [keys.code(k, layout) for k in part.split("+")]))
     if not steps:
-        raise ValueError("Keine Tasten angegeben")
+        raise ValueError(tr("Keine Tasten angegeben"))
     return steps
 
 
@@ -68,13 +69,13 @@ def validate(action: dict | None, layout: str = "de") -> dict | None:
         return None
     t, value = action.get("type"), action.get("value")
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("Die Belegung ist leer")
+        raise ValueError(tr("Die Belegung ist leer"))
     if t == "keys":
         parse_sequence(value)
     elif t == "text":
         keys.type_text(value, layout)
     elif t != "command":
-        raise ValueError(f"Unbekannte Aktion: {t!r}")
+        raise ValueError(tr("Unbekannte Aktion: {!r}", t))
     out = {"type": t, "value": value}
     if action.get("repeat"):
         out["repeat"] = True
@@ -114,7 +115,7 @@ class MacroEngine:
                 time.sleep(0.2)  # die Sitzung muss das neue Gerät erst übernehmen
                 self.error = None
             except OSError as e:
-                self.error = f"Virtuelle Tastatur nicht verfügbar (/dev/uinput: {e.strerror})"
+                self.error = tr("Virtuelle Tastatur nicht verfügbar (/dev/uinput: {})", e.strerror)
                 raise
         return self._kb
 

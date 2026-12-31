@@ -19,6 +19,7 @@ from typing import Any
 from . import lcd, usbread
 from .controls import Control
 from .effects import rgb
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -99,12 +100,12 @@ class G19:
             c.id: c
             for c in (
                 *(
-                    Control(f"color.{n}", f"Tastenfarbe M{n}", "Beleuchtung", "color",
+                    Control(f"color.{n}", tr("Tastenfarbe M{}", n), tr("Beleuchtung"), "color",
                             lambda v, n=n: self._set_color(n, v), value=color,
-                            help="Jede M-Taste hat ihre eigene Farbe." if n == 1 else "")
+                            help=tr("Jede M-Taste hat ihre eigene Farbe.") if n == 1 else "")
                     for n, color in BANK_COLORS.items()
                 ),
-                Control("lcd_brightness", "Displayhelligkeit", "Display", "range", self._set_brightness,
+                Control("lcd_brightness", tr("Displayhelligkeit"), "Display", "range", self._set_brightness,
                         min=0, max=100, step=5, unit="%", value=100),
             )
         }  # fmt: skip
@@ -134,6 +135,7 @@ class G19:
                 self._readers[endpoint] = r
         for t in self._threads:
             t.start()
+        self.display.start()
 
     def _claim(self) -> None:
         import usb.core
@@ -251,7 +253,7 @@ class G19:
                         continue
                     now, data = item
                     if isinstance(data, int):
-                        raise usb.core.USBError(f"USB-Status {data}", errno=19 if data == usbread.NO_DEVICE else 5)
+                        raise usb.core.USBError(tr("USB-Status {}", data), errno=19 if data == usbread.NO_DEVICE else 5)
                 else:
                     data = bytes(self._usb.read(endpoint, size, timeout=400))
                     now = time.monotonic()
@@ -292,7 +294,8 @@ class G19:
         for q in self._pressed.values():
             q.put(None)
 
-    def close(self) -> None:
+    def close(self, reset: bool = False) -> None:
+        """reset: danach wie frisch eingesteckt, die Tastatur meldet sich dann neu an."""
         import usb.core
         import usb.util
 
@@ -310,6 +313,11 @@ class G19:
                 self._usb.attach_kernel_driver(i)
             except usb.core.USBError:
                 pass
+        if reset:
+            try:
+                self._usb.reset()
+            except usb.core.USBError as e:
+                log.info("G19: Neustart nicht möglich: %s", e)
         usb.util.dispose_resources(self._usb)
 
 

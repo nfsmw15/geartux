@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=GearTux
-Comment=Symbol im Infobereich (abschaltbar in GearTux unter „Einstellungen“)
+Comment=Tray icon (can be turned off in the GearTux settings)
+Comment[de]=Symbol im Infobereich (abschaltbar in GearTux unter „Einstellungen“)
 Exec=geartux gui --login
 TryExec=geartux
 Icon=geartux

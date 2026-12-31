@@ -20,6 +20,7 @@ from . import __version__
 from .config import Config, adopt_old_name, socket_path
 from .focus import Watcher
 from .hidpp import DeviceOffline, HidppError, NotSupported
+from .i18n import LANGUAGE, tr
 from .manager import Manager
 from .mumble import offer_plugin
 from .onboard import FlashError
@@ -55,13 +56,13 @@ class Server:
         manager.emit = self.broadcast
         m = manager
         self.methods: dict[str, Callable[..., Any]] = {
-            "status": lambda: {**m.status(), "version": __version__}, "device": m.device, "refresh": m.refresh,
+            "status": lambda: {**m.status(), "version": __version__, "language": LANGUAGE}, "device": m.device, "refresh": m.refresh,
             "set_control": m.set_control, "set_bank": m.set_bank, "set_binding": m.set_binding,
             "set_layout": m.set_layout, "onboard_read": m.onboard_read, "onboard_write": m.onboard_write,
             "onboard_activate": m.onboard_activate, "onboard_backup": m.onboard_backup,
             "onboard_restore": m.onboard_restore, "lcd_config": m.lcd_config, "lcd_preview": m.lcd_preview,
             "online_check": m.online_check, "ha_list": m.ha_list, "voice": m.voice,
-            "led_test": m.led_test, "lcd_brightness_test": m.lcd_brightness_test, "lcd_key_count": m.lcd_key_count, "focus": m.report_focus, "apps": m.apps, "add_program": m.add_program,
+            "led_test": m.led_test, "lcd_brightness_test": m.lcd_brightness_test, "lcd_key_count": m.lcd_key_count, "lcd_logo_test": m.lcd_logo_test, "focus": m.report_focus, "apps": m.apps, "add_program": m.add_program,
             "remove_program": m.remove_program, "pin_program": m.pin_program,
             "reset_program_settings": m.reset_program_settings,
         }  # fmt: skip
@@ -76,7 +77,7 @@ class Server:
             except OSError:
                 self.path.unlink()  # Rest eines abgestürzten Dienstes
             else:
-                raise SystemExit("GearTux läuft bereits.")
+                raise SystemExit(tr("GearTux läuft bereits."))
             finally:
                 probe.close()
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -129,13 +130,13 @@ class Server:
             elif method in self.methods:
                 result = self.methods[method](**params)
             else:
-                raise ValueError(f"Unbekannter Befehl {method!r}")
+                raise ValueError(tr("Unbekannter Befehl {!r}", method))
             return {"id": rid, "result": result}
         except EXPECTED as e:
             return {"id": rid, "error": str(e) or type(e).__name__}
         except Exception as e:
             log.exception("Interner Fehler")
-            return {"id": rid, "error": f"Interner Fehler: {e}"}
+            return {"id": rid, "error": tr("Interner Fehler: {}", e)}
 
     def close(self) -> None:
         with contextlib.suppress(OSError):
@@ -145,8 +146,8 @@ class Server:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(prog="geartux daemon", description="GearTux-Hintergrunddienst")
-    p.add_argument("--demo", action="store_true", help="simulierte Geräte statt echter Hardware")
+    p = argparse.ArgumentParser(prog="geartux daemon", description=tr("GearTux-Hintergrunddienst"))
+    p.add_argument("--demo", action="store_true", help=tr("simulierte Geräte statt echter Hardware"))
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")

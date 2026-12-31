@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 
 from .hidraw import Transport
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -16,9 +17,9 @@ SHORT, LONG = 0x10, 0x11
 LEN = {SHORT: 7, LONG: 20}
 
 ERRORS = {
-    1: "unbekannter Fehler", 2: "ungültiges Argument", 3: "außerhalb des Bereichs", 4: "Hardwarefehler",
-    5: "intern/nicht erlaubt", 6: "ungültiger Feature-Index", 7: "ungültige Funktion", 8: "beschäftigt",
-    9: "nicht unterstützt",
+    1: tr("unbekannter Fehler"), 2: tr("ungültiges Argument"), 3: tr("außerhalb des Bereichs"), 4: tr("Hardwarefehler"),
+    5: tr("intern/nicht erlaubt"), 6: tr("ungültiger Feature-Index"), 7: tr("ungültige Funktion"), 8: tr("beschäftigt"),
+    9: tr("nicht unterstützt"),
 }  # fmt: skip
 
 
@@ -27,7 +28,7 @@ class HidppError(Exception):
 
     def __init__(self, code: int, what: str = ""):
         self.code = code
-        super().__init__(f"Gerät meldet: {ERRORS.get(code, f'Fehler {code}')}{f' ({what})' if what else ''}")
+        super().__init__(tr("Gerät meldet: {}{}", ERRORS.get(code, tr("Fehler {}", code)), f' ({what})' if what else ''))
 
 
 class DeviceOffline(Exception):
@@ -96,18 +97,18 @@ class ChannelBase:
         """Sendet und wartet. Ergebnis ist bytes oder eine Exception-Instanz (wird geworfen)."""
         with self._lock:
             if self.closed.is_set():
-                raise DeviceOffline("Gerät getrennt")
+                raise DeviceOffline(tr("Gerät getrennt"))
             p = self._pending = _Pending(match)
             try:
                 for frame in frames:
                     self._t.write(frame)
                 p.done.wait(timeout)
             except OSError as e:
-                raise DeviceOffline(f"Senden fehlgeschlagen: {e.strerror or e}") from e
+                raise DeviceOffline(tr("Senden fehlgeschlagen: {}", e.strerror or e)) from e
             finally:
                 self._pending = None
             if p.result is None:
-                raise DeviceOffline("Keine Antwort vom Gerät")
+                raise DeviceOffline(tr("Keine Antwort vom Gerät"))
             if isinstance(p.result, Exception):
                 raise p.result
             return p.result
@@ -139,10 +140,10 @@ class Channel(ChannelBase):
         need_long = len(params) > 3
         report = LONG if need_long or SHORT not in self._ids else SHORT
         if report not in self._ids:
-            raise NotSupported("Gerät unterstützt keine langen HID++-Nachrichten")
+            raise NotSupported(tr("Gerät unterstützt keine langen HID++-Nachrichten"))
         frame = bytes([report, index, sub, addr]) + params
         if len(frame) > LEN[report]:
-            raise ValueError("HID++-Nachricht zu lang")
+            raise ValueError(tr("HID++-Nachricht zu lang"))
         frame = frame.ljust(LEN[report], b"\0")
 
         def match(d: bytes) -> object:
@@ -155,7 +156,7 @@ class Channel(ChannelBase):
                     return HidppError(d[5])
                 if d[2] == 0x8F:
                     # HID++-1.0-Fehler: 1 = unbekannter Befehl, sonst Gerät nicht erreichbar
-                    return HidppError(d[5], "HID++ 1.0") if d[5] == 1 else DeviceOffline("Gerät nicht verbunden")
+                    return HidppError(d[5], "HID++ 1.0") if d[5] == 1 else DeviceOffline(tr("Gerät nicht verbunden"))
             return None
 
         result = self._transact([frame], match, timeout)
@@ -214,7 +215,7 @@ class FeatureDevice:
     def call(self, fid: int, fn: int, *params: int | bytes) -> bytes:
         idx = self.feature(fid)[0]
         if not idx:
-            raise NotSupported(f"Funktion 0x{fid:04X} nicht vorhanden")
+            raise NotSupported(tr("Funktion 0x{:04X} nicht vorhanden", fid))
         return self.channel.request(self.index, idx, fn, _join(params), self.timeout)
 
 
@@ -244,7 +245,7 @@ class CenturionDevice(ChannelBase):
         head = [self._rid] if self._rid == 0x51 else [self._rid, (self._addr if addr is None else addr) or 0]
         frame = bytes([*head, len(payload) + 1, 0]) + payload
         if len(frame) > 64:
-            raise ValueError("Centurion-Nachricht zu lang")
+            raise ValueError(tr("Centurion-Nachricht zu lang"))
         return frame.ljust(64, b"\0")
 
     def _payload(self, data: bytes) -> bytes | None:
@@ -310,7 +311,7 @@ class CenturionDevice(ChannelBase):
             assert isinstance(r, bytes)
             self._addr = r[0]
             return
-        raise DeviceOffline("Headset-Empfänger antwortet nicht")
+        raise DeviceOffline(tr("Headset-Empfänger antwortet nicht"))
 
     def discover(self) -> None:
         self._find_address()
@@ -325,7 +326,7 @@ class CenturionDevice(ChannelBase):
     def _read_features(self, call: Callable[..., bytes], sub: bool) -> None:
         fs = call(0, 0, struct.pack(">H", 0x0001))[0]
         if not fs:
-            raise DeviceOffline("Headset nicht verbunden")
+            raise DeviceOffline(tr("Headset nicht verbunden"))
         for i in range(call(fs, 0)[0]):
             r = call(fs, 1, bytes([i]))
             fid = struct.unpack(">H", r[1:3])[0]
@@ -343,6 +344,6 @@ class CenturionDevice(ChannelBase):
 
     def call(self, fid: int, fn: int, *params: int | bytes) -> bytes:
         if fid not in self._features:
-            raise NotSupported(f"Funktion 0x{fid:04X} nicht vorhanden")
+            raise NotSupported(tr("Funktion 0x{:04X} nicht vorhanden", fid))
         idx, _, sub = self._features[fid]
         return (self._bridged if sub else self._direct)(idx, fn, _join(params))

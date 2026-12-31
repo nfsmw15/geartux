@@ -1,11 +1,14 @@
 [Desktop Entry]
 Type=Application
 Name=GearTux
-GenericName=Logitech-Geräte
-Comment=Maus, Tastatur und Headset von Logitech einstellen und testen
+GenericName=Logitech devices
+GenericName[de]=Logitech-Geräte
+Comment=Configure and test Logitech mice, keyboards and headsets
+Comment[de]=Maus, Tastatur und Headset von Logitech einstellen und testen
 Exec=geartux
 Icon=geartux
 Terminal=false
 Categories=Settings;HardwareSettings;Qt;
-Keywords=Logitech;G19;G502;G Pro;Maus;Tastatur;Headset;DPI;LED;RGB;
+Keywords=Logitech;G19;G502;G Pro;mouse;keyboard;headset;DPI;LED;RGB;
+Keywords[de]=Logitech;G19;G502;G Pro;Maus;Tastatur;Headset;DPI;LED;RGB;
 StartupWMClass=geartux

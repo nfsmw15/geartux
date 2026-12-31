@@ -8,6 +8,7 @@ Wer im Programm eigene Kürzel vergeben hat, trägt sie unter „Tasten / Makro�
 
 from __future__ import annotations
 
+from .i18n import tr
 from .space import FUNCTIONS
 
 Tool = tuple[str, str, str]  # Gruppe, Name, Tastenfolge
@@ -88,14 +89,15 @@ CATALOG: dict[str, tuple[str, list[Tool]]] = {
 
 
 def for_program(program: str | None) -> list[tuple[str, str, str]]:
-    """(Beschriftung in der Liste, Name, Tastenfolge). Ohne bekanntes Programm: alles, mit Programmname."""
+    """(Beschriftung in der Liste, deutscher Name, Tastenfolge). Ohne bekanntes Programm: alles, mit Programmname."""
     known = [k for k in CATALOG if program and k in program]
     known = [k for k in known if not any(k != other and k in other for other in known)]  # keepassxc ist nicht keepass
     out = []
     for key in known or CATALOG:
         title, items = CATALOG[key]
         for group, name, seq in items:
-            out.append((f"{group}: {name}" if known else f"{title} · {group}: {name}", name, seq))
+            shown = f"{tr(group)}: {tr(name)}"
+            out.append((shown if known else f"{tr(title)} · {shown}", name, seq))
     return out
 
 
@@ -110,5 +112,5 @@ def describe_action(a: dict | None) -> str:
     if a["type"] == "space":
         return FUNCTIONS[a["value"]][1]
     if a["type"] == "pass":
-        return "nur das Programm"
-    return {"keys": a.get("label") or a["value"], "text": f"„{a['value']}“", "command": a.get("label") or f"▸ {a['value']}"}[a["type"]]
+        return tr("nur das Programm")
+    return {"keys": tr(a.get("label") or "") or a["value"], "text": tr("„{}“", a['value']), "command": tr(a.get("label") or "") or f"▸ {a['value']}"}[a["type"]]

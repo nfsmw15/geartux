@@ -17,12 +17,13 @@ from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QPainter,
 from PyQt6.QtWidgets import QApplication, QWidget
 
 from .. import prefs
+from ..i18n import tr
 from .api import Api
 
 SHOW_MS = 1800
 MARGIN = 48
 BG, FG, DIM, ACCENT, BAR = QColor(18, 22, 27, 235), QColor("#ffffff"), QColor("#a9b3bf"), QColor("#4db8ff"), QColor("#3a4654")
-EXAMPLE = {"name": "Vorschau", "dpi": 1600, "steps": [400, 800, 1600, 3200], "step": 2, "profile": 1, "profile_name": "Profil 1"}
+EXAMPLE = {"name": tr("Vorschau"), "dpi": 1600, "steps": [400, 800, 1600, 3200], "step": 2, "profile": 1, "profile_name": tr("Profil 1")}
 
 
 class Overlay(QWidget):
@@ -31,7 +32,7 @@ class Overlay(QWidget):
                          | Qt.WindowType.WindowTransparentForInput | Qt.WindowType.X11BypassWindowManagerHint)  # fmt: skip
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setWindowTitle("GearTux Einblendung")
+        self.setWindowTitle(tr("GearTux Einblendung"))
         self.mode, self.corner = mode, corner
         self.state: dict | None = None
         self.muted = False
@@ -60,7 +61,7 @@ class Overlay(QWidget):
         elif e["event"] == "mic_state":
             self.muted = bool(e["muted"])
             if e["show"]:
-                self.pop("Mikrofon stumm" if self.muted else "Mikrofon an", SHOW_MS)
+                self.pop(tr("Mikrofon stumm") if self.muted else tr("Mikrofon an"), SHOW_MS)
             else:
                 self._place()
         elif e["event"] == "notice":
@@ -87,7 +88,7 @@ class Overlay(QWidget):
         s = self.state or {}
         parts = [f"{s['dpi']} DPI"] if s.get("dpi") else []
         return " · ".join(parts + ([s["profile_name"]] if s.get("profile") else [])
-                          + (["Mikrofon stumm"] if self.muted else []))  # fmt: skip
+                          + ([tr("Mikrofon stumm")] if self.muted else []))  # fmt: skip
 
     def _place(self) -> None:
         if not (self.large or self.mode == "always" and self._small_text()):
@@ -139,7 +140,7 @@ class Overlay(QWidget):
             for i in range(n):
                 p.setBrush(ACCENT if i == s["step"] else BAR)
                 p.drawRoundedRect(QRectF(r.width() / 2 + (i - n / 2) * 38 + 3, 94, 32, 8), 4, 4)
-            line(114, 34, s["profile_name"] if s["profile"] else "Profile abgeschaltet", self._font(18, True), ACCENT if s["profile"] else DIM)
+            line(114, 34, s["profile_name"] if s["profile"] else tr("Profile abgeschaltet"), self._font(18, True), ACCENT if s["profile"] else DIM)
         p.end()
 
 
@@ -176,7 +177,7 @@ def run(preview: bool = False) -> int:
         os.environ["QT_QPA_PLATFORM"] = "xcb"
     values = prefs.load()
     app = QApplication(sys.argv[:1])
-    app.setApplicationName("GearTux Einblendung")
+    app.setApplicationName(tr("GearTux Einblendung"))
     app.setQuitOnLastWindowClosed(False)
     api = Api(autostart=False)
     w = Overlay(values["overlay"], values["overlay_corner"])

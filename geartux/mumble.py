@@ -19,20 +19,21 @@ from typing import Any
 from urllib.parse import SplitResult, quote, unquote, urlsplit, urlunsplit
 
 from .config import state_dir, write_atomic
+from .i18n import tr
 from .online import Problem
 
 log = logging.getLogger(__name__)
 FILE = "mumble-rooms.json"
 MAX_ROOMS = 200
-ROOT = "Hauptraum"
+ROOT = tr("Hauptraum")
 PLUGIN = "libgeartux-mumble.so"
 FLATPAK = "info.mumble.Mumble"
 
 # Der alte Name gilt in allen Fassungen, neuere melden sich zusätzlich unter dem neuen
 NAMES = (("net.sourceforge.mumble.mumble", "net.sourceforge.mumble.Mumble"), ("info.mumble.mumble", "info.mumble.Mumble"))
 SWITCHES = {
-    "mikrofon": ("SelfMuted", "Mikrofon an", "Mikrofon stumm"),
-    "ton": ("SelfDeaf", "Ton an", "Ton stumm"),
+    "mikrofon": ("SelfMuted", tr("Mikrofon an"), tr("Mikrofon stumm")),
+    "ton": ("SelfDeaf", tr("Ton an"), tr("Ton stumm")),
 }
 
 
@@ -58,15 +59,15 @@ class Mumble:
             try:
                 r = subprocess.run(command, capture_output=True, text=True, timeout=4)
             except (OSError, subprocess.SubprocessError):
-                raise Problem("Mumble antwortet nicht") from None
+                raise Problem(tr("Mumble antwortet nicht")) from None
             if r.returncode == 0:
                 self._name = name
                 data = json.loads(r.stdout)["data"] if r.stdout.strip() else []
                 return data[0] if data else None
             if "Not connected" in r.stderr:
                 self._name = name
-                raise NotConnected("Mumble: mit keinem Server verbunden")
-        raise Problem("Mumble ist aus")
+                raise NotConnected(tr("Mumble: mit keinem Server verbunden"))
+        raise Problem(tr("Mumble ist aus"))
 
     def _ask(self, line: str) -> dict | None:
         """Die Erweiterung fragen. None: nicht eingeschaltet."""
@@ -90,10 +91,10 @@ class Mumble:
                     data += more
                 answer = json.loads(data)
             except (OSError, ValueError):
-                raise Problem("Mumble antwortet nicht") from None
+                raise Problem(tr("Mumble antwortet nicht")) from None
         if "error" in answer:
             log.warning("Mumble-Erweiterung: %s", answer["error"])
-            raise Problem("Mumble hat abgelehnt")
+            raise Problem(tr("Mumble hat abgelehnt"))
         return answer
 
     def _offer(self) -> None:
@@ -104,18 +105,18 @@ class Mumble:
         """Für die Oberfläche: Woran hängt es, wenn nicht alle Räume zu sehen sind?"""
         st = self._ask("state")
         if st and st["connected"]:
-            return f"Alles bereit. Mumble meldet {len(self.rooms())} Räume."
+            return tr("Alles bereit. Mumble meldet {} Räume.", len(self.rooms()))
         if st:
-            return "Die Erweiterung läuft. Verbinde Mumble noch mit einem Server."
+            return tr("Die Erweiterung läuft. Verbinde Mumble noch mit einem Server.")
         placed = offer_plugin()
         try:
             self._call("isSelfMuted")
         except Problem as e:
-            return f"{e}. Bitte starten und noch einmal prüfen."
+            return tr("{}. Bitte starten und noch einmal prüfen.", e)
         if not placed:
-            return "Der Ordner von Mumble wurde nicht gefunden. Raum und Sprechende sind trotzdem zu sehen."
-        return ("Die Erweiterung liegt bereit, ist aber nicht eingeschaltet. In Mumble: Konfiguration, Einstellungen, Plugins, "
-                "„GearTux“ aktivieren. Fehlt der Eintrag, Mumble ganz beenden und neu starten.")  # fmt: skip
+            return tr("Der Ordner von Mumble wurde nicht gefunden. Raum und Sprechende sind trotzdem zu sehen.")
+        return (tr("Die Erweiterung liegt bereit, ist aber nicht eingeschaltet. In Mumble: Konfiguration, Einstellungen, Plugins, "
+                "„GearTux“ aktivieren. Fehlt der Eintrag, Mumble ganz beenden und neu starten."))  # fmt: skip
 
     def read(self) -> dict:
         if st := self._ask("state"):
@@ -141,7 +142,7 @@ class Mumble:
 
     def toggle(self, what: str) -> str:
         if what not in SWITCHES:
-            raise ValueError(f"Unbekannt: {what}, möglich sind {', '.join(SWITCHES)}")
+            raise ValueError(tr("Unbekannt: {}, möglich sind {}", what, ', '.join(SWITCHES)))
         switch, off, on = SWITCHES[what]
         before = self._call(f"is{switch}")
         self._call(f"toggle{switch}")
@@ -159,7 +160,7 @@ class Mumble:
         """
         if full := self._ask("rooms"):
             if not full["connected"]:
-                raise NotConnected("Mumble: mit keinem Server verbunden")
+                raise NotConnected(tr("Mumble: mit keinem Server verbunden"))
             found = full["rooms"]
             tree = all("depth" in r for r in found)
             if not tree:
@@ -187,12 +188,12 @@ class Mumble:
                 if (st := self._ask("state")) and st.get("room") == path:
                     return
                 time.sleep(0.05)
-            raise Problem("Kein Zutritt zu diesem Raum")
+            raise Problem(tr("Kein Zutritt zu diesem Raum"))
         url = urlsplit(self._call("getCurrentUrl"))
         if _path(url) == path:
             return
         if not path:
-            raise Problem("In den Hauptraum kann nur Mumble selbst wechseln")
+            raise Problem(tr("In den Hauptraum kann nur Mumble selbst wechseln"))
         target = "/" + "/".join(quote(p, safe="") for p in path)
         self._call("openUrl", "s", urlunsplit((url.scheme, url.netloc, target, url.query, "")))
         want, end = [p.casefold() for p in path], time.monotonic() + 1.5
@@ -202,7 +203,7 @@ class Mumble:
                 self._visit(now)
                 return
             time.sleep(0.1)
-        raise Problem(f"Raum „{path[-1]}“ nicht erreicht")
+        raise Problem(tr("Raum „{}“ nicht erreicht", path[-1]))
 
     def join_name(self, name: str) -> str:
         """Weg zum Raum, z. B. Halle/Werkstatt. Der Name genügt bei schon besuchten Räumen, mit Erweiterung bei allen."""
@@ -216,7 +217,7 @@ class Mumble:
             top = [r["cid"] for r in listed if tree and [p.casefold() for p in r["path"]] == want]
             found = top if len(found) != 1 and len(top) == 1 else found
             if len(found) != 1:
-                raise Problem(f"„{name}“ gibt es mehrfach, bitte mit Weg" if found else f"Raum „{name}“ gibt es nicht")
+                raise Problem(tr("„{}“ gibt es mehrfach, bitte mit Weg", name) if found else tr("Raum „{}“ gibt es nicht", name))
             self.join(found[0])
             return name
         rooms = [r["cid"] for r in listed if isinstance(r["cid"], tuple)]

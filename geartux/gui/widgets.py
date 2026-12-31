@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import keys, tools
+from ..i18n import tr
 from ..space import FUNCTIONS
 
 
@@ -135,7 +136,7 @@ class ColorButton(QPushButton):
     def __init__(self, color: str | None = None):
         super().__init__()
         self.setMinimumWidth(110)
-        self.setAccessibleName("Farbe wählen")
+        self.setAccessibleName(tr("Farbe wählen"))
         self.set_value(color or "#ffffff")
         self.clicked.connect(self._pick)
 
@@ -146,7 +147,7 @@ class ColorButton(QPushButton):
         self.setStyleSheet(f"QPushButton {{ background: {color}; color: {fg}; }}")
 
     def _pick(self) -> None:
-        c = QColorDialog.getColor(QColor(self.color), self, "Farbe wählen")
+        c = QColorDialog.getColor(QColor(self.color), self, tr("Farbe wählen"))
         if c.isValid():
             self.set_value(c.name())
             self.changed.emit(c.name())
@@ -160,7 +161,7 @@ class EffectInput(QWidget):
         self._fields = {c["value"]: c["fields"] for c in choices}
         self.combo = NoWheelCombo()
         if value is None:
-            self.combo.addItem("Nicht geändert", None)
+            self.combo.addItem(tr("Nicht geändert"), None)
         for c in choices:
             self.combo.addItem(c["label"], c["value"])
         v = value or {}
@@ -233,7 +234,7 @@ class EqInput(QWidget):
             row.addLayout(col)
             self.sliders.append(s)
         box.addLayout(row)
-        reset = QPushButton("Auf 0 dB setzen")
+        reset = QPushButton(tr("Auf 0 dB setzen"))
         reset.clicked.connect(lambda: [s.setValue(0) for s in self.sliders])
         box.addWidget(reset, alignment=Qt.AlignmentFlag.AlignRight)
 
@@ -248,7 +249,7 @@ def make_input(c: dict, send: Callable[[Any], None]) -> QWidget:
         w = RangeInput(c["min"], c["max"], c["step"], c["unit"], c["value"])
         w.changed.connect(send)
     elif c["kind"] == "toggle":
-        w = QCheckBox("Ein")
+        w = QCheckBox(tr("Ein"))
         w.setChecked(bool(c["value"]))
         w.toggled.connect(send)
     elif c["kind"] == "choice":
@@ -277,7 +278,7 @@ class KeyRecorder(QPushButton):
     layout_name = "de"  # vom Fenster gesetzt
 
     def __init__(self, single: bool = False) -> None:
-        super().__init__("Aufnehmen")
+        super().__init__(tr("Aufnehmen"))
         self.setCheckable(True)
         self._single = single
         self._down: list[str] = []
@@ -285,7 +286,7 @@ class KeyRecorder(QPushButton):
         self.toggled.connect(self._toggle)
 
     def _toggle(self, on: bool) -> None:
-        self.setText("Klick beendet" if on else "Aufnehmen")
+        self.setText(tr("Klick beendet") if on else tr("Aufnehmen"))
         self._down, self._combo = [], []
         if on:
             self.setFocus()
@@ -332,11 +333,11 @@ class ActionEditor(QWidget):
     """Was eine G-Taste auslöst."""
 
     changed = pyqtSignal(object)
-    TYPES = (("keys", "Tasten / Makro"), ("text", "Text schreiben"), ("command", "Programm starten"))
+    TYPES = (("keys", tr("Tasten / Makro")), ("text", tr("Text schreiben")), ("command", tr("Programm starten")))
     HINTS = {
-        "keys": "z. B. strg+c oder strg+c, 100ms, strg+v",
-        "text": "Text, der getippt wird",
-        "command": "z. B. firefox oder flatpak run com.spotify.Client",
+        "keys": tr("z. B. strg+c oder strg+c, 100ms, strg+v"),
+        "text": tr("Text, der getippt wird"),
+        "command": tr("z. B. firefox oder flatpak run com.spotify.Client"),
     }
 
     def __init__(self, space: bool = False) -> None:
@@ -350,8 +351,8 @@ class ActionEditor(QWidget):
             self.function.addItem(label, fid)
         self.value = QLineEdit()
         self.record = KeyRecorder()
-        self.repeat = QCheckBox("Wiederholen, solange gedrückt")
-        self.save = QPushButton("Übernehmen")
+        self.repeat = QCheckBox(tr("Wiederholen, solange gedrückt"))
+        self.save = QPushButton(tr("Übernehmen"))
         self.save.setObjectName("primary")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -372,11 +373,11 @@ class ActionEditor(QWidget):
 
     def setup(self, program: str | None) -> None:
         """Auswahl passend zum Programm, das gerade bearbeitet wird."""
-        types = [("none", "Wie bei allen Programmen" if program else "Keine Aktion"), ("tool", "Werkzeug"), *self.TYPES]
+        types = [("none", tr("Wie bei allen Programmen") if program else tr("Keine Aktion")), ("tool", tr("Werkzeug")), *self.TYPES]
         if self._space:
-            types.append(("space", "SpaceMouse-Funktion"))
+            types.append(("space", tr("SpaceMouse-Funktion")))
         if program:
-            types.append(("pass", "An das Programm weitergeben" if self._space else "Nichts auslösen"))
+            types.append(("pass", tr("An das Programm weitergeben") if self._space else tr("Nichts auslösen")))
         self._tools = tools.for_program(program)
         with QSignalBlocker(self.type):
             self.type.clear()
@@ -384,7 +385,7 @@ class ActionEditor(QWidget):
                 self.type.addItem(v, k)
         self.tool.clear()
         for shown, _name, seq in self._tools:
-            self.tool.addItem(f"{shown}   ({'Befehl' if seq.startswith('$ ') else keys.pretty(seq)})")
+            self.tool.addItem(f"{shown}   ({tr('Befehl') if seq.startswith('$ ') else keys.pretty(seq)})")
         self._show()
 
     def _append(self, combo: str) -> None:

@@ -10,6 +10,9 @@ from typing import Any
 
 from . import __version__, prefs
 from .config import socket_path
+from .i18n import LANGUAGE, tr
+
+ENGLISH = {"mic": "mikrofon", "sound": "ton", "away": "abwesend", "room": "raum"}  # die Befehle gehen in beiden Sprachen
 
 
 def call(method: str, **params: Any) -> Any:
@@ -17,20 +20,20 @@ def call(method: str, **params: Any) -> Any:
     try:
         s.connect(str(socket_path()))
     except OSError:
-        raise SystemExit("Der GearTux-Dienst läuft nicht. Oberfläche öffnen oder: systemctl --user start geartux")
+        raise SystemExit(tr("Der GearTux-Dienst läuft nicht. Oberfläche öffnen oder: systemctl --user start geartux"))
     with s, s.makefile("rw", encoding="utf-8") as f:
         f.write(json.dumps({"id": 1, "method": method, "params": params}) + "\n")
         f.flush()
         r = json.loads(f.readline())
     if "error" in r:
-        raise SystemExit(f"Fehler: {r['error']}")
+        raise SystemExit(tr("Fehler: {}", r['error']))
     return r["result"]
 
 
 def find(text: str) -> str:
     hits = [d for d in call("status")["devices"] if text.lower() in (d["id"] + " " + d["name"]).lower()]
     if len(hits) != 1:
-        raise SystemExit(f"{len(hits)} Geräte passen zu {text!r}, siehe: geartux list")
+        raise SystemExit(tr("{} Geräte passen zu {!r}, siehe: geartux list", len(hits), text))
     return hits[0]["id"]
 
 
@@ -48,32 +51,32 @@ def parse_value(kind: str, text: str) -> Any:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(prog="geartux", description="Logitech-Geräte unter Linux verwalten")
+    p = argparse.ArgumentParser(prog="geartux", description=tr("Logitech-Geräte unter Linux verwalten"))
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd")
-    s = sub.add_parser("gui", help="Oberfläche öffnen (Standard)")
+    s = sub.add_parser("gui", help=tr("Oberfläche öffnen (Standard)"))
     s.add_argument("--login", action="store_true", help=argparse.SUPPRESS)  # Aufruf bei der Anmeldung
     sub.add_parser("may-start")
     s = sub.add_parser("overlay")  # von der Oberfläche gestartet
     s.add_argument("--preview", action="store_true")
-    sub.add_parser("demo", help="Oberfläche mit simulierten Geräten")
-    sub.add_parser("daemon", help="Hintergrunddienst", add_help=False)
-    sub.add_parser("list", help="Geräte und Hinweise anzeigen")
-    s = sub.add_parser("show", help="Einstellungen eines Geräts")
+    sub.add_parser("demo", help=tr("Oberfläche mit simulierten Geräten"))
+    sub.add_parser("daemon", help=tr("Hintergrunddienst"), add_help=False)
+    sub.add_parser("list", help=tr("Geräte und Hinweise anzeigen"))
+    s = sub.add_parser("show", help=tr("Einstellungen eines Geräts"))
     s.add_argument("device")
-    s = sub.add_parser("set", help="Einstellung ändern, z. B.: set g502 dpi 1600")
+    s = sub.add_parser("set", help=tr("Einstellung ändern, z. B.: set g502 dpi 1600"))
     for name in ("device", "control", "value"):
         s.add_argument(name)
-    s = sub.add_parser("led-test", help="LEDs der Reihe nach durchschalten")
+    s = sub.add_parser("led-test", help=tr("LEDs der Reihe nach durchschalten"))
     s.add_argument("device")
     for name, title, what in (("teamspeak", "TeamSpeak 3", ["mikrofon", "ton", "abwesend", "raum"]),
                               ("teamspeak6", "TeamSpeak 6", ["mikrofon", "ton", "abwesend"]), ("mumble", "Mumble", ["mikrofon", "ton", "raum"])):  # fmt: skip
-        s = sub.add_parser(name, help=f"In {title} umschalten" + (f" oder den Raum wechseln, z. B.: {name} raum Werkstatt" if "raum" in what else ""))
-        s.add_argument("what", choices=what)
-        s.add_argument("room", nargs="*", help="Name des Raums")
+        s = sub.add_parser(name, help=tr("In {} umschalten", title) + (tr(" oder den Raum wechseln, z. B.: {} raum Werkstatt", name) if "raum" in what else ""))
+        s.add_argument("what", choices=[*what, *(k for k, v in ENGLISH.items() if v in what)], metavar="|".join(what if LANGUAGE == "de" else [k for k, v in ENGLISH.items() if v in what]))
+        s.add_argument("room", nargs="*", help=tr("Name des Raums"))
     a, rest = p.parse_known_args()
     if rest and a.cmd != "daemon":
-        p.error(f"unbekannte Argumente: {' '.join(rest)}")
+        p.error(tr("unbekannte Argumente: {}", ' '.join(rest)))
 
     if a.cmd in (None, "gui", "demo"):
         from .gui.app import run
@@ -93,12 +96,12 @@ def main() -> None:
         st = call("status")
         for d in st["devices"]:
             b = d["battery"]
-            extra = f"  Akku {b['percent']} %" if b and b["percent"] is not None else ""
-            print(f"{d['id']:<14} {d['name']}{extra}{'' if d['online'] else '  (getrennt)'}")
+            extra = tr("  Akku {} %", b['percent']) if b and b["percent"] is not None else ""
+            print(f"{d['id']:<14} {d['name']}{extra}{'' if d['online'] else '  (' + tr('getrennt') + ')'}")
         for i in st["issues"]:
-            print("Problem:", i, file=sys.stderr)
+            print(tr("Problem:"), i, file=sys.stderr)
         for u in st["unsupported"]:
-            print("Nicht steuerbar:", u, file=sys.stderr)
+            print(tr("Nicht steuerbar:"), u, file=sys.stderr)
     elif a.cmd == "show":
         for c in call("device", dev_id=find(a.device))["controls"]:
             rng = f"[{c['min']}..{c['max']} {c['unit']}]" if c["kind"] in ("range", "eq") else ""
@@ -108,10 +111,10 @@ def main() -> None:
         dev = find(a.device)
         c = next((c for c in call("device", dev_id=dev)["controls"] if c["id"] == a.control), None)
         if not c:
-            raise SystemExit(f"Keine Einstellung {a.control!r}, siehe: geartux show {a.device}")
+            raise SystemExit(tr("Keine Einstellung {!r}, siehe: geartux show {}", a.control, a.device))
         print(call("set_control", dev_id=dev, control=a.control, value=parse_value(c["kind"], a.value)))
     elif a.cmd in ("teamspeak", "teamspeak6", "mumble"):
-        print(call("voice", program=a.cmd, what=a.what, room=" ".join(a.room)))
+        print(call("voice", program=a.cmd, what=ENGLISH.get(a.what, a.what), room=" ".join(a.room)))
     elif a.cmd == "led-test":
         call("led_test", dev_id=find(a.device))
 

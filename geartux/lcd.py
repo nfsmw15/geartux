@@ -17,23 +17,25 @@ from typing import Any, NamedTuple
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from . import feeds, mumble, online, teamspeak, teamspeak6
+from . import feeds, mumble, notices, online, teamspeak, teamspeak6
 from .feeds import Feed
+from .i18n import decimal, tr
 
 W, H = 320, 240
-PAGES = {"clock": "Uhr", "system": "System", "media": "Medien", "devices": "Geräte", "mouse": "Maus", "gkeys": "G-Tasten",
-         "procs": "Prozesse", "disks": "Laufwerke", "servers": "Server", "homeassistant": "Home Assistant", "proxmox": "Proxmox", "teamspeak": "TeamSpeak 3", "teamspeak6": "TeamSpeak 6", "mumble": "Mumble", "stopwatch": "Stoppuhr", "timer": "Timer",
-         "command": "Eigene Anzeige", "image": "Bild"}  # fmt: skip
+PAGES = {"clock": tr("Uhr"), "system": "System", "media": tr("Medien"), "devices": tr("Geräte"), "mouse": tr("Maus"), "gkeys": tr("G-Tasten"),
+         "procs": tr("Prozesse"), "disks": tr("Laufwerke"), "servers": tr("Server"), "homeassistant": "Home Assistant", "proxmox": "Proxmox", "teamspeak": "TeamSpeak 3", "teamspeak6": "TeamSpeak 6", "mumble": "Mumble", "stopwatch": tr("Stoppuhr"), "timer": "Timer",
+         "command": tr("Eigene Anzeige"), "image": tr("Bild")}  # fmt: skip
 DEFAULTS = {"pages": ["clock", "system", "media", "devices", "mouse", "gkeys"], "page": "clock", "accent": "#4db8ff", "theme": "dark", "blue": 100,
             "image": "", "servers": "", "command": "", "command_every": 10,
-            "ha_url": "", "ha_token": "", "ha_cert": "", "ha_entities": "",
+            "ts_moves": True, "ts_chat": True, "ha_url": "", "ha_token": "", "ha_cert": "", "ha_entities": "",
             "pve_url": "", "pve_token_id": "", "pve_token": "", "pve_cert": ""}  # fmt: skip
 SECRETS = ("ha_token", "pve_token")  # verlassen den Dienst nicht
 MENU_ROWS = 6
+NOTICE_SECONDS = 7.0
 VOICE = ("teamspeak", "teamspeak6", "mumble")
 VOICE_ROWS = 5
-VOICE_MENU = {"mikrofon": ("Mikrofon", "an", "stumm"), "ton": ("Ton", "an", "stumm"), "abwesend": ("Abwesend", "nein", "ja"),
-              "raum": ("Raum wechseln", "", "")}  # fmt: skip
+VOICE_MENU = {"mikrofon": (tr("Mikrofon"), tr("an"), tr("stumm")), "ton": (tr("Ton"), tr("an"), tr("stumm")), "abwesend": (tr("Abwesend"), tr("nein"), tr("ja")),
+              "raum": (tr("Raum wechseln"), "", "")}  # fmt: skip
 SCROLL = {"proxmox": 1, "servers": 6, "disks": 4, "devices": 5, **dict.fromkeys(VOICE, VOICE_ROWS)}  # sichtbare Zeilen der Seiten, die rollen
 Color = tuple[int, int, int]
 
@@ -55,17 +57,17 @@ class Look(NamedTuple):
 
 
 THEMES = {
-    "dark": Look("Dunkel", (8, 10, 14), (255, 255, 255), (192, 202, 214), (66, 79, 98), (36, 44, 57),
+    "dark": Look(tr("Dunkel"), (8, 10, 14), (255, 255, 255), (192, 202, 214), (66, 79, 98), (36, 44, 57),
                  (255, 110, 98), (92, 224, 146), (255, 196, 84)),
-    "light": Look("Hell", (246, 248, 250), (14, 18, 24), (78, 88, 102), (200, 208, 218), (226, 231, 237),
+    "light": Look(tr("Hell"), (246, 248, 250), (14, 18, 24), (78, 88, 102), (200, 208, 218), (226, 231, 237),
                   (196, 36, 26), (18, 128, 62), (164, 96, 0)),
     # Für gealterte Displays mit Blaustich: dunkle Flächen ganz ohne Blau, Schrift durchgehend fett
-    "contrast": Look("Kontrast", (0, 0, 0), (255, 255, 255), (255, 236, 190), (92, 72, 0), (44, 36, 0),
+    "contrast": Look(tr("Kontrast"), (0, 0, 0), (255, 255, 255), (255, 236, 190), (92, 72, 0), (44, 36, 0),
                      (255, 84, 60), (70, 255, 60), (255, 170, 0), accent=(255, 214, 0), bold=True),
 }  # fmt: skip
-DAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
-MONTHS = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
-          "November", "Dezember")  # fmt: skip
+DAYS = (tr("Montag"), tr("Dienstag"), tr("Mittwoch"), tr("Donnerstag"), tr("Freitag"), tr("Samstag"), tr("Sonntag"))
+MONTHS = (tr("Januar"), tr("Februar"), tr("März"), "April", tr("Mai"), tr("Juni"), tr("Juli"), "August", "September", tr("Oktober"),
+          "November", tr("Dezember"))  # fmt: skip
 
 
 def _luminance(c: Color) -> float:
@@ -121,6 +123,18 @@ def fit(d: ImageDraw.ImageDraw, text: str, f: ImageFont.ImageFont | ImageFont.Fr
     while text and d.textlength(text + "…", f) > width:
         text = text[:-1]
     return text + "…"
+
+
+def wrap(d: ImageDraw.ImageDraw, text: str, f: ImageFont.ImageFont | ImageFont.FreeTypeFont, width: int, most: int) -> list[str]:
+    """Umbruch zwischen Wörtern, höchstens `most` Zeilen, die letzte wird gekürzt."""
+    lines, words = [], text.split()
+    while words and len(lines) < most - 1:
+        n = 1
+        while n < len(words) and d.textlength(" ".join(words[: n + 1]), f) <= width:
+            n += 1
+        lines.append(fit(d, " ".join(words[:n]), f, width))
+        words = words[n:]
+    return [*lines, fit(d, " ".join(words), f, width)] if words else lines
 
 
 class Stats:
@@ -211,9 +225,9 @@ def _run(*cmd: str) -> str:
 
 
 COLORS = [
-    ("#ffffff", "Weiß"), ("#ff0000", "Rot"), ("#ff7a00", "Orange"), ("#ffd500", "Gelb"),
-    ("#00ff00", "Grün"), ("#00ff90", "Türkis"), ("#00d5ff", "Hellblau"), ("#0040ff", "Blau"),
-    ("#b400ff", "Violett"), ("#ff00a0", "Pink"), ("#ff7090", "Rosa"), ("#000000", "Aus"),
+    ("#ffffff", tr("Weiß")), ("#ff0000", tr("Rot")), ("#ff7a00", "Orange"), ("#ffd500", tr("Gelb")),
+    ("#00ff00", tr("Grün")), ("#00ff90", tr("Türkis")), ("#00d5ff", tr("Hellblau")), ("#0040ff", tr("Blau")),
+    ("#b400ff", tr("Violett")), ("#ff00a0", "Pink"), ("#ff7090", tr("Rosa")), ("#000000", tr("Aus")),
 ]  # fmt: skip
 
 
@@ -259,17 +273,45 @@ class Display:
         self._swatch: int | None = None  # None: Farbe stammt aus der freien Wahl am Rechner
         self._before = "#ffffff"
         self.bank, self.color, self.brightness = 1, "#ffffff", 100
-        self.program = "Auto (Standard)"
+        self.program = tr("Auto (Standard)")
         self._toast: tuple[str, float] | None = None
         self._image: tuple[str, float, Image.Image] | None = None
         self.wake = threading.Event()  # neu zeichnen
         self.refresh = threading.Event()  # Daten der Seite gleich holen
+        self._wanted: dict[str, set[str]] = {}
+        self._notices: deque[tuple[str, str]] = deque(maxlen=5)
+        self._notice: tuple[str, str, float] | None = None  # Überschrift, Text, gezeigt seit
+        self.watchers = [notices.Watcher(self.voice[p], lambda p=p: self._wanted.get(p, set()), self.notice) for p in ("teamspeak", "teamspeak6")]
         self.configure(config)
+
+    def notice(self, title: str, text: str) -> None:
+        """Meldung oben auf dem Display. Mehrere kommen nacheinander."""
+        with self._lock:
+            self._notices.append((title, text))
+        self.wake.set()
+
+    def _current_notice(self) -> tuple[str, str] | None:
+        now = time.monotonic()
+        if self._notice and now - self._notice[2] > (NOTICE_SECONDS / 2 if self._notices else NOTICE_SECONDS):
+            self._notice = None
+        if not self._notice and self._notices:
+            self._notice = (*self._notices.popleft(), now)
+        return self._notice[:2] if self._notice else None
+
+    def _draw_notice(self, d: ImageDraw.ImageDraw, title: str, text: str) -> None:
+        big, small = self._font(16, True), self._font(17)
+        lines = wrap(d, text, small, W - 44, 3)
+        d.rounded_rectangle((6, 6, W - 6, 42 + 22 * len(lines)), 8, fill=self.look.box, outline=self.accent, width=2)
+        d.text((20, 24), fit(d, title, big, W - 44), self.accent, big, anchor="lm")
+        for i, line in enumerate(lines):
+            d.text((20, 46 + 22 * i), line, self.look.fg, small, anchor="lm")
 
     def configure(self, config: dict) -> None:
         with self._lock:
             pages = [p for p in config.get("pages") or DEFAULTS["pages"] if p in PAGES]
             self.pages = pages or ["clock"]
+            kinds = {k for k in ("moves", "chat") if config.get(f"ts_{k}", True)}
+            self._wanted = {p: kinds for p in ("teamspeak", "teamspeak6") if p in self.pages}
             self.page = config.get("page") if config.get("page") in self.pages else self.pages[0]
             self.theme = config.get("theme") if config.get("theme") in THEMES else "dark"
             self.look = THEMES[self.theme]
@@ -327,7 +369,7 @@ class Display:
         if rang:
             if "timer" in self.pages:
                 self._go("timer")
-            self._changed("notice", "Timer abgelaufen")
+            self._changed("notice", tr("Timer abgelaufen"))
             self.wake.set()
 
     def _key_page(self, name: str) -> bool:
@@ -426,16 +468,17 @@ class Display:
         if at is None:
             self._head(d, "Proxmox")
             if self._online_ready(d, "proxmox"):
-                self._hint(d, "Nicht mehr vorhanden")
+                self._hint(d, tr("Nicht mehr vorhanden"))
             return
         kind, r = rows[at]
-        self._head(d, {"node": "Knoten", "store": "Speicher", "backup": "Sicherungen", "guest": r.get("kind", "")}[kind])
-        d.text((W / 2 + 20, 20), f"{at + 1} von {len(rows)}", self.look.dim, self._font(15), anchor="mm")
+        self._head(d, {"node": tr("Knoten"), "store": tr("Speicher"), "backup": tr("Sicherungen"), "guest": r.get("kind", "")}[kind])
+        d.text((W / 2 + 20, 20), tr("{} von {}", at + 1, len(rows)), self.look.dim, self._font(15), anchor="mm")
         if kind != "backup":
             d.text((14, 50), fit(d, r["name"], self._font(20, True), W - 28), self.look.fg, self._font(20, True), anchor="lm")
         top = 48 if kind == "backup" else 80
-        for i, (label, text, color) in enumerate(self._proxmox_lines(kind, r)):
-            y, f = top + i * 26, self._font(16)
+        lines = self._proxmox_lines(kind, r)
+        for i, (label, text, color) in enumerate(lines):
+            y, f = top + i * (22 if kind == "node" and len(lines) > 6 else 26), self._font(16)
             d.text((W - 14, y), fit(d, text, f, 206), color or self.look.fg, f, anchor="rm")
             room = int(W - 40 - min(206, d.textlength(text, f)))
             d.text((14, y), fit(d, label, f, room), self.look.dim, f, anchor="lm")
@@ -445,43 +488,46 @@ class Display:
 
         def part(used: float, total: float) -> tuple[str, Color | None]:
             share = 100 * used / total if total else 0
-            return f"{_size(used)} von {_size(total)}", self.look.red if share >= 90 else None
+            return tr("{} von {}", _size(used), _size(total)), self.look.red if share >= 90 else None
 
         if kind == "store":
-            return [("Belegt", f"{r['share']:.0f} %", self.look.red if r["share"] >= 90 else None), ("Benutzt", _size(r["disk"]), None),
-                    ("Frei", _size(r["disk_total"] - r["disk"]), None), ("Größe", _size(r["disk_total"]), None)]  # fmt: skip
+            return [(tr("Belegt"), f"{r['share']:.0f} %", self.look.red if r["share"] >= 90 else None), (tr("Benutzt"), _size(r["disk"]), None),
+                    (tr("Frei"), _size(r["disk_total"] - r["disk"]), None), (tr("Größe"), _size(r["disk_total"]), None)]  # fmt: skip
         if kind == "backup":
             guests = {str(g["id"]): g["name"] for k, g in self._online_rows("proxmox") if k == "guest"}
             out = []
             for t in r["tasks"][:7]:
                 ok = online.task_ok(t)
-                who = guests.get(str(t.get("id")), str(t.get("id") or "") or "Alle")
-                text = f"{_when(t['starttime'])}  {'läuft' if not t.get('endtime') else 'ok' if ok else 'Fehler'}"
+                who = guests.get(str(t.get("id")), str(t.get("id") or "") or tr("Alle"))
+                text = f"{_when(t['starttime'])}  {tr('läuft') if not t.get('endtime') else 'ok' if ok else tr('Fehler')}"
                 out.append((who, text, None if ok or not t.get("endtime") else self.look.red))
             return out
         if not r["on"]:
-            out = [("Zustand", "offline" if kind == "node" else "aus", self.look.red if kind == "node" else self.look.dim)]
+            out = [(tr("Zustand"), "offline" if kind == "node" else tr("aus"), self.look.red if kind == "node" else self.look.dim)]
         else:
-            out = [("Läuft seit", _duration(r["uptime"]), None), ("CPU", f"{r['cpu']:.0f} % von {r['cores']} Kernen", self.look.red if r["cpu"] >= 90 else None),
+            out = [(tr("Läuft seit"), _duration(r["uptime"]), None), ("CPU", tr("{:.0f} % von {} Kernen", r['cpu'], r['cores']), self.look.red if r["cpu"] >= 90 else None),
                    ("RAM", *part(r["used"], r["total"]))]  # fmt: skip
         if kind == "node":
             more = r["more"]
             if load := more.get("loadavg"):
-                out.append(("Last 1/5/15 min", "  ".join(str(x).replace(".", ",") for x in load), None))
+                out.append((tr("Last 1/5/15 min"), "  ".join(decimal(str(x)) for x in load), None))
             if (root := more.get("rootfs")) and root.get("total"):
-                out.append(("Systemplatte", *part(root["used"], root["total"])))
+                out.append((tr("Systemplatte"), *part(root["used"], root["total"])))
+            if temp := r["temp"]:
+                parts = [f"{name} {temp[k]:.0f}°" for k, name in (("cpu", "CPU"), ("disk", tr("Platte"))) if k in temp]
+                out.insert(1, (tr("Temperatur"), "  ".join(parts), self.look.red if temp.get("cpu", 0) >= 90 or temp.get("disk", 0) >= 70 else None))
             if version := str(more.get("pveversion", "")):
                 out.append(("Version", version.split("/")[1] if "/" in version else version, None))
             return out
         if r["disk_total"]:  # bei virtuellen Maschinen kennt Proxmox nur die Größe
-            out.append(("Platte", *part(r["disk"], r["disk_total"])) if r["disk"] else ("Platte", _size(r["disk_total"]), None))
+            out.append((tr("Platte"), *part(r["disk"], r["disk_total"])) if r["disk"] else (tr("Platte"), _size(r["disk_total"]), None))
         if r["net"]:
             out.append(("Down / Up", "  /  ".join(_rate(v) for v in r["net"]), None))
         if t := r["backup"]:
             ok = online.task_ok(t) or not t.get("endtime")
-            out.append(("Sicherung", _when(t["starttime"]) + ("" if ok else "  Fehler"), None if ok else self.look.red))
+            out.append((tr("Sicherung"), _when(t["starttime"]) + ("" if ok else tr("  Fehler")), None if ok else self.look.red))
         if not r["on"] or len(out) < 6:
-            out.append(("Knoten", r["node"], None))
+            out.append((tr("Knoten"), r["node"], None))
         return out
 
     def _selected(self) -> dict | None:
@@ -534,7 +580,7 @@ class Display:
                 active = value[what]
                 color = self.look.bg if selected else self.look.red if active else self.look.fg
                 d.text((W - 20, y + 15), on if active else off, color, self._font(18, selected or active), anchor="rm")
-        d.text((W / 2, 220), "OK: Räume zeigen" if menu[self._row] == "raum" else "OK: umschalten", self.look.dim, self._font(15), anchor="mm")
+        d.text((W / 2, 220), tr("OK: Räume zeigen") if menu[self._row] == "raum" else tr("OK: umschalten"), self.look.dim, self._font(15), anchor="mm")
 
     def _load_rooms(self, client: Any) -> None:
         rooms = online.safe(client.rooms)()
@@ -564,12 +610,12 @@ class Display:
             self._views = []
 
     def _view_rooms(self, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Raum wechseln")
+        self._head(d, tr("Raum wechseln"))
         rooms = self._rooms
         if not isinstance(rooms, list) or not rooms:
-            self._hint(d, "Wird geladen …" if rooms is None else str(rooms) if rooms else "Keine Räume gefunden")
+            self._hint(d, tr("Wird geladen …") if rooms is None else str(rooms) if rooms else tr("Keine Räume gefunden"))
             return
-        d.text((W / 2 + 34, 20), f"{self._row + 1} von {len(rooms)}", self.look.dim, self._font(15), anchor="mm")
+        d.text((W / 2 + 34, 20), tr("{} von {}", self._row + 1, len(rooms)), self.look.dim, self._font(15), anchor="mm")
         first = max(0, min(self._row - MENU_ROWS // 2, len(rooms) - MENU_ROWS))
         for i, r in enumerate(rooms[first : first + MENU_ROWS]):
             y, on = 40 + i * 32, first + i == self._row
@@ -582,7 +628,7 @@ class Display:
             d.text((W - 20, y + 15), count, self.look.bg if on else self.look.dim, f, anchor="rm")
             d.text((x, y + 15), fit(d, r["name"], f, int(W - 34 - x - d.textlength(count, f))), color, f, anchor="lm")
         if self.page == "mumble" and not self.voice["mumble"].plugin and len(rooms) < 5:
-            for y, text in ((204, "Alle Räume: In Mumble unter"), (224, "Plugins „GearTux“ einschalten")):
+            for y, text in ((204, tr("Alle Räume: In Mumble unter")), (224, tr("Plugins „GearTux“ einschalten"))):
                 d.text((W / 2, y), text, self.look.dim, self._font(15), anchor="mm")
         self._more(d, first, len(rooms))
 
@@ -614,7 +660,13 @@ class Display:
         self.refresh.set()
         return text
 
+    def start(self) -> None:
+        for w in self.watchers:
+            w.start()
+
     def close(self) -> None:
+        for w in self.watchers:
+            w.stop()
         for client in self.voice.values():
             client.close()
 
@@ -728,6 +780,8 @@ class Display:
                 getattr(self, f"_view_{self._views[-1]}")(d)
             else:
                 getattr(self, f"_draw_{self.page}")(img, d)
+            if notice := self._current_notice():
+                self._draw_notice(d, *notice)
             if self._toast and time.monotonic() < self._toast[1]:
                 f = self._font(17, True)
                 w = d.textlength(self._toast[0], f)
@@ -748,37 +802,37 @@ class Display:
         d.text((22, y + 15), text, self.look.bg if selected else self.look.fg, self._font(18, selected), anchor="lm")
 
     def _view_menu(self, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Menü")
-        rows = [*(PAGES[p] for p in self.pages), "Einstellungen"]
+        self._head(d, tr("Menü"))
+        rows = [*(PAGES[p] for p in self.pages), tr("Einstellungen")]
         first = max(0, min(self._row - MENU_ROWS // 2, len(rows) - MENU_ROWS))
         for i, text in enumerate(rows[first : first + MENU_ROWS]):
             self._line(d, 40 + i * 32, text, first + i == self._row)
         self._more(d, first, len(rows))
 
     def _view_settings(self, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Einstellungen")
-        self._line(d, 48, f"Tastenfarbe M{self.bank}", self._row == 0)
+        self._head(d, tr("Einstellungen"))
+        self._line(d, 48, tr("Tastenfarbe M{}", self.bank), self._row == 0)
         d.rounded_rectangle((W - 62, 54, W - 20, 72), 4, fill=self.color, outline=self.look.bg if self._row == 0 else self.look.dim)
-        self._line(d, 88, "Displayhelligkeit", self._row == 1)
+        self._line(d, 88, tr("Displayhelligkeit"), self._row == 1)
         d.text((W - 20, 103), f"{self.brightness} %", self.look.bg if self._row == 1 else self.look.fg, self._font(18), anchor="rm")
-        self._line(d, 128, "Belegung", self._row == 2)
+        self._line(d, 128, tr("Belegung"), self._row == 2)
         f = self._font(16)
         d.text((W - 20, 143), fit(d, self.program, f, 180), self.look.bg if self._row == 2 else self.look.fg, f, anchor="rm")
-        self._line(d, 168, "Design", self._row == 3)
+        self._line(d, 168, tr("Design"), self._row == 3)
         d.text((W - 20, 183), self.look.label, self.look.bg if self._row == 3 else self.look.fg, self._font(18), anchor="rm")
-        hint = "OK: Farbe wählen" if self._row == 0 else "Links/Rechts: ändern"
+        hint = tr("OK: Farbe wählen") if self._row == 0 else tr("Links/Rechts: ändern")
         d.text((W / 2, 220), hint, self.look.dim, self._font(15), anchor="mm")
 
     def _view_color(self, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, f"Tastenfarbe M{self.bank}")
+        self._head(d, tr("Tastenfarbe M{}", self.bank))
         for i, (color, _name) in enumerate(COLORS):
             x, y = 18 + i % 4 * 73, 40 + i // 4 * 47
             d.rounded_rectangle((x, y, x + 64, y + 38), 6, fill=color, outline=self.look.bar)
             if i == self._swatch:
                 d.rounded_rectangle((x - 4, y - 4, x + 68, y + 42), 9, outline=self.look.fg, width=3)
-        name = "Eigene Farbe" if self._swatch is None else COLORS[self._swatch][1]
+        name = tr("Eigene Farbe") if self._swatch is None else COLORS[self._swatch][1]
         d.text((W / 2, 192), name, self.look.fg, self._font(18, True), anchor="mm")
-        d.text((W / 2, 218), "OK: übernehmen   Zurück: verwerfen", self.look.dim, self._font(15), anchor="mm")
+        d.text((W / 2, 218), tr("OK: übernehmen   Zurück: verwerfen"), self.look.dim, self._font(15), anchor="mm")
 
     def _draw_clock(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
         t = time.localtime()
@@ -786,7 +840,7 @@ class Display:
         d.rectangle((40, 157, 280, 160), fill=self.look.bar)
         d.rectangle((40, 157, 40 + 240 * t.tm_sec / 59, 160), fill=self.accent)
         d.text((W / 2, 188), DAYS[t.tm_wday], self.look.fg, self._font(21), anchor="mm")
-        d.text((W / 2, 214), f"{t.tm_mday}. {MONTHS[t.tm_mon - 1]} {t.tm_year}", self.look.dim, self._font(16), anchor="mm")
+        d.text((W / 2, 214), tr("{}. {} {}", t.tm_mday, MONTHS[t.tm_mon - 1], t.tm_year), self.look.dim, self._font(16), anchor="mm")
 
     def _bar(self, d: ImageDraw.ImageDraw, y: int, name: str, pct: float, extra: str = "") -> None:
         d.text((14, y), name, self.look.fg, self._font(17, True), anchor="lm")
@@ -818,13 +872,13 @@ class Display:
         d.line(pts, fill=self.accent, width=2)
 
     def _draw_media(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Medien")
+        self._head(d, tr("Medien"))
         m = self.stats.media
         if not m:
-            hint = "Keine Wiedergabe" if self.stats._playerctl else "Paket „playerctl“ fehlt"
+            hint = tr("Keine Wiedergabe") if self.stats._playerctl else tr("Paket „playerctl“ fehlt")
             d.text((W / 2, 120), hint, self.look.dim, self._font(18), anchor="mm")
             return
-        d.text((14, 92), fit(d, m["title"] or "Ohne Titel", self._font(24, True), W - 28), self.look.fg, self._font(24, True), anchor="lm")
+        d.text((14, 92), fit(d, m["title"] or tr("Ohne Titel"), self._font(24, True), W - 28), self.look.fg, self._font(24, True), anchor="lm")
         d.text((14, 124), fit(d, m["artist"], self._font(18), W - 28), self.look.dim, self._font(18), anchor="lm")
         try:
             pos, length = int(float(m["pos"])) // 10**6, int(m["len"]) // 10**6
@@ -835,10 +889,10 @@ class Display:
             d.rounded_rectangle((14, 160, 14 + max(8, (W - 28) * min(pos / length, 1)), 168), 4, fill=self.accent)
             d.text((14, 186), f"{pos // 60}:{pos % 60:02}", self.look.dim, self._font(15), anchor="lm")
             d.text((W - 14, 186), f"{length // 60}:{length % 60:02}", self.look.dim, self._font(15), anchor="rm")
-        d.text((W / 2, 214), ("OK: Pause" if m["status"] == "Playing" else "OK: Wiedergabe") + "   Hoch/Runter: Titel", self.accent, self._font(15), anchor="mm")
+        d.text((W / 2, 214), (tr("OK: Pause") if m["status"] == "Playing" else tr("OK: Wiedergabe")) + tr("   Hoch/Runter: Titel"), self.accent, self._font(15), anchor="mm")
 
     def _draw_devices(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Geräte")
+        self._head(d, tr("Geräte"))
         devices = self._shown[0]
         first = self._first("devices", len(devices))
         self._more(d, first, len(devices), SCROLL["devices"])
@@ -846,13 +900,13 @@ class Display:
             y = 56 + i * 36
             b = dev.get("battery")
             if not dev.get("online"):
-                state = "getrennt"
+                state = tr("getrennt")
             elif b and b.get("percent") is not None:
-                state = f"{b['percent']} %" + (" lädt" if b.get("charging") else "")
+                state = f"{b['percent']} %" + (tr(" lädt") if b.get("charging") else "")
             else:
-                state = "verbunden"
+                state = tr("verbunden")
             if dev.get("online") and (dev.get("mic") or {}).get("muted"):
-                state = "stumm · " + state
+                state = tr("stumm") + " · " + state
             f = self._font(17)
             d.text((W - 14, y), state, self.accent if dev.get("online") else self.look.dim, f, anchor="rm")
             d.text((14, y), fit(d, dev["name"], f, int(W - 40 - d.textlength(state, f))), self.look.fg, f, anchor="lm")
@@ -865,10 +919,10 @@ class Display:
         mice = [x for x in self._devices() if x.get("mouse")]
         m = next((x for x in mice if x["online"]), mice[0] if mice else None)
         if not m:
-            self._head(d, "Maus")
-            self._hint(d, "Keine Maus mit DPI-Anzeige")
+            self._head(d, tr("Maus"))
+            self._hint(d, tr("Keine Maus mit DPI-Anzeige"))
             return
-        self._head(d, "Maus" if len(m["name"]) > 22 else m["name"])
+        self._head(d, tr("Maus") if len(m["name"]) > 22 else m["name"])
         s = m["mouse"]
         d.text((W / 2, 92), str(s["dpi"] or "–"), self.look.fg, self._font(64, True), anchor="mm")
         d.text((W / 2, 136), "DPI", self.look.dim, self._font(16), anchor="mm")
@@ -879,7 +933,7 @@ class Display:
             on = i == s["step"]
             d.rounded_rectangle((x, 156, x + w, 180), 5, fill=self.accent if on else self.look.bar)
             d.text((x + w / 2, 168), str(v), self.look.bg if on else self.look.fg, self._font(14, on), anchor="mm")
-        text = s["profile_name"] if s["profile"] else "Profile abgeschaltet"
+        text = s["profile_name"] if s["profile"] else tr("Profile abgeschaltet")
         d.text((W / 2, 212), fit(d, text, self._font(19, True), W - 28), self.look.fg if s["profile"] else self.look.dim, self._font(19, True), anchor="mm")
 
     def _draw_gkeys(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
@@ -895,10 +949,10 @@ class Display:
             d.text((x + 7, y + 31), fit(d, text or "–", self._font(14), 86), self.look.fg if text else self.look.dim, self._font(14), anchor="lm")
 
     def _draw_procs(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Prozesse")
+        self._head(d, tr("Prozesse"))
         rows = self.feeds["procs"].value
         if not rows:
-            self._hint(d, "Wird gemessen …")
+            self._hint(d, tr("Wird gemessen …"))
         for i, (name, load, mem) in enumerate(rows or []):
             y, f = 54 + i * 32, self._font(17)
             d.text((14, y), fit(d, name, f, 150), self.look.fg, f, anchor="lm")
@@ -906,16 +960,16 @@ class Display:
             d.text((W - 14, y), _size(mem), self.look.dim, f, anchor="rm")
 
     def _draw_disks(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Laufwerke")
+        self._head(d, tr("Laufwerke"))
         rows = self.feeds["disks"].value
         if not rows:
-            self._hint(d, "Wird gelesen …" if rows is None else "Kein örtliches Laufwerk gefunden")
+            self._hint(d, tr("Wird gelesen …") if rows is None else tr("Kein örtliches Laufwerk gefunden"))
         rows = rows or []
         first = self._first("disks", len(rows))
         self._more(d, first, len(rows), SCROLL["disks"])
         for i, (mount, used, total) in enumerate(rows[first : first + SCROLL["disks"]]):
             y, share = 52 + i * 48, used / total
-            free, f = f"{_size(total - used)} frei", self._font(16)
+            free, f = tr("{} frei", _size(total - used)), self._font(16)
             d.text((W - 14, y), free, self.look.dim, f, anchor="rm")
             d.text((14, y), fit(d, mount, f, int(W - 40 - d.textlength(free, f))), self.look.fg, f, anchor="lm")
             d.rounded_rectangle((14, y + 13, W - 14, y + 23), 4, fill=self.look.bar)
@@ -923,20 +977,20 @@ class Display:
             d.rounded_rectangle((14, y + 13, 14 + max(8, (W - 28) * share), y + 23), 4, fill=color)
 
     def _draw_servers(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Server")
+        self._head(d, tr("Server"))
         rows = self.feeds["servers"].value
         if not self._servers:
-            self._hint(d, "Noch keine Server eingetragen", "(am Rechner unter „Display“)")
+            self._hint(d, tr("Noch keine Server eingetragen"), tr("(am Rechner unter „Display“)"))
             return
         if rows is None:
-            self._hint(d, "Wird geprüft …")
+            self._hint(d, tr("Wird geprüft …"))
             return
         down = [r for r in rows if r[1] is None]  # Ausfälle zuerst, damit sie nie abgeschnitten werden
         first = self._first("servers", len(rows))
         self._more(d, first, len(rows))
         for i, (name, ms) in enumerate((down + [r for r in rows if r[1] is not None])[first : first + MENU_ROWS]):
             y, f = 54 + i * 32, self._font(17)
-            state = "nicht erreichbar" if ms is None else f"{ms:.0f} ms"
+            state = tr("nicht erreichbar") if ms is None else f"{ms:.0f} ms"
             color = self.look.red if ms is None else self.look.green
             d.ellipse((14, y - 6, 26, y + 6), fill=color)
             d.text((W - 14, y), state, color if ms is None else self.look.dim, f, anchor="rm")
@@ -945,11 +999,11 @@ class Display:
     def _online_ready(self, d: ImageDraw.ImageDraw, page: str) -> bool:
         value = self.feeds[page].value
         if page in online.PREFIX and not self._online.get(page):
-            self._hint(d, "Noch nicht eingerichtet", "(am Rechner unter „Display“)")
+            self._hint(d, tr("Noch nicht eingerichtet"), tr("(am Rechner unter „Display“)"))
         elif isinstance(value, online.Problem):
             self._hint(d, *str(value).split("\n"))
         elif value is None:
-            self._hint(d, "Wird geladen …")
+            self._hint(d, tr("Wird geladen …"))
         else:
             return True
         return False
@@ -965,7 +1019,7 @@ class Display:
             return
         rows = self._online_rows("homeassistant")
         if not rows:
-            self._hint(d, "Noch keine Entitäten gewählt", "(am Rechner unter „Display“)")
+            self._hint(d, tr("Noch keine Entitäten gewählt"), tr("(am Rechner unter „Display“)"))
             return
         at = min(self._cursor["homeassistant"], len(rows) - 1)
         first = max(0, min(at - MENU_ROWS // 2, len(rows) - MENU_ROWS))
@@ -987,28 +1041,28 @@ class Display:
             return
         v = self.feeds[self.page].value
         if not v["connected"]:
-            self._hint(d, "Mit keinem Server verbunden")
+            self._hint(d, tr("Mit keinem Server verbunden"))
             return
         f = self._font(15)
-        d.text((W - 14, 50), "OK: Menü", self.look.dim, f, anchor="rm")
-        d.text((14, 50), fit(d, v["channel"], self._font(19, True), W - 40 - int(d.textlength("OK: Menü", f))), self.look.fg, self._font(19, True), anchor="lm")
+        d.text((W - 14, 50), tr("OK: Menü"), self.look.dim, f, anchor="rm")
+        d.text((14, 50), fit(d, v["channel"], self._font(19, True), W - 40 - int(d.textlength(tr("OK: Menü"), f))), self.look.fg, self._font(19, True), anchor="lm")
         people = self._people()
         first = self._first(self.page, len(people))
         for i, p in enumerate(people[first : first + VOICE_ROWS]):
             y, f = 80 + i * 26, self._font(17, p["talking"])
             d.ellipse((14, y - 6, 26, y + 6), fill=self.look.green if p["talking"] else None, outline=self.look.green if p["talking"] else self.look.dim, width=2)
-            state = "abwesend" if p["away"] else "Ton aus" if p["sound_off"] else "stumm" if p["mic_off"] else ""
+            state = tr("abwesend") if p["away"] else tr("Ton aus") if p["sound_off"] else tr("stumm") if p["mic_off"] else ""
             d.text((W - 14, y), state, self.look.dim, self._font(15), anchor="rm")
             room = int(W - 62 - d.textlength(state, self._font(15)))
             d.text((36, y), fit(d, p["name"], f, room), self.accent if p["me"] else self.look.fg, f, anchor="lm")
         if len(people) > VOICE_ROWS:
-            at = f"{first + 1}–{first + VOICE_ROWS} von {len(people)}"
+            at = tr("{}–{} von {}", first + 1, first + VOICE_ROWS, len(people))
             d.text((W / 2 + 20, 20), at, self.look.dim, self._font(15), anchor="mm")
         if not people and v.get("only_talking"):
-            d.text((14, 80), "Gerade spricht niemand", self.look.dim, self._font(17), anchor="lm")
-        for x, muted, name in ((14, v["mikrofon"], "Mikrofon"), (164, v["ton"], "Ton")):
+            d.text((14, 80), tr("Gerade spricht niemand"), self.look.dim, self._font(17), anchor="lm")
+        for x, muted, name in ((14, v["mikrofon"], tr("Mikrofon")), (164, v["ton"], tr("Ton"))):
             d.rounded_rectangle((x, 204, x + 142, 232), 6, fill=self.look.red if muted else self.look.bar)
-            text = f"{name} {'stumm' if muted else 'an'}"
+            text = f"{name} {tr('stumm') if muted else tr('an')}"
             d.text((x + 71, 218), text, self.look.bg if muted else self.look.fg, self._font(16, muted), anchor="mm")
 
     def _draw_teamspeak(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
@@ -1019,7 +1073,7 @@ class Display:
     def _draw_proxmox(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
         value = self.feeds["proxmox"].value
         guests = value["guests"] if isinstance(value, dict) else []
-        self._head(d, f"Proxmox · {sum(g['on'] for g in guests)} von {len(guests)} an" if guests else "Proxmox")
+        self._head(d, tr("Proxmox · {} von {} an", sum(g['on'] for g in guests), len(guests)) if guests else "Proxmox")
         if not self._online_ready(d, "proxmox"):
             return
         rows = self._online_rows("proxmox")
@@ -1032,41 +1086,42 @@ class Display:
             name, color = r["name"], self.look.fg
             if kind == "store":
                 share = r["share"]
-                text, dot = f"{share:.0f} % belegt", self.look.red if share >= 90 else self.look.amber if share >= 80 else self.look.green
+                text, dot = tr("{:.0f} % belegt", share), self.look.red if share >= 90 else self.look.amber if share >= 80 else self.look.green
                 color = self.look.red if share >= 90 else self.look.fg
             elif kind == "backup":
                 state, when = online.backup_state(r["tasks"])
-                text = "läuft gerade" if state == "run" else f"{'Fehler ' if state == 'bad' else ''}{_when(when)}"
+                text = tr("läuft gerade") if state == "run" else f"{tr('Fehler ') if state == 'bad' else ''}{_when(when)}"
                 dot = {"ok": self.look.green, "bad": self.look.red, "run": self.look.amber}[state]
                 color = self.look.red if state == "bad" else self.look.fg
             elif not r["on"]:
-                text = "offline" if kind == "node" else "aus"
+                text = "offline" if kind == "node" else tr("aus")
                 color = dot = self.look.red if kind == "node" else self.look.dim
             else:
                 color, dot = self.look.fg if kind == "node" else self.look.dim, self.look.green
-                text = f"{r['cpu']:.0f} %  RAM {r['mem']:.0f} %" if kind == "node" else f"{r['cpu']:.0f} %  {_size(r['mem'])}"
+                warm = f"{r['temp']['cpu']:.0f}°  " if kind == "node" and "cpu" in r["temp"] else ""
+                text = f"{warm}{r['cpu']:.0f} %  RAM {r['mem']:.0f} %" if kind == "node" else f"{r['cpu']:.0f} %  {_size(r['mem'])}"
             d.ellipse((14, y - 6, 26, y + 6), fill=dot)
             d.text((W - 14, y), text, color, f, anchor="rm")
             d.text((36, y), fit(d, name, f, int(W - 62 - d.textlength(text, f))), self.look.fg, f, anchor="lm")
         self._more(d, first, len(rows))
 
     def _draw_stopwatch(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
-        self._head(d, "Stoppuhr")
+        self._head(d, tr("Stoppuhr"))
         total, since = self._watch
         self._big_time(d, total + (time.monotonic() - since if since is not None else 0), self.look.fg)
-        d.text((W / 2, 200), "OK: " + ("Pause" if since is not None else "Start") + "   Runter: auf null", self.look.dim, self._font(15), anchor="mm")
+        d.text((W / 2, 200), "OK: " + ("Pause" if since is not None else tr("Start")) + tr("   Runter: auf null"), self.look.dim, self._font(15), anchor="mm")
 
     def _draw_timer(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
         self._head(d, "Timer")
         if self._timer_rang:
             d.rounded_rectangle((20, 70, W - 20, 160), 12, fill=self.look.red)
-            d.text((W / 2, 115), "Abgelaufen", self.look.bg, self._font(40, True), anchor="mm")
-            d.text((W / 2, 200), "OK: zurücksetzen", self.look.dim, self._font(15), anchor="mm")
+            d.text((W / 2, 115), tr("Abgelaufen"), self.look.bg, self._font(40, True), anchor="mm")
+            d.text((W / 2, 200), tr("OK: zurücksetzen"), self.look.dim, self._font(15), anchor="mm")
             return
         running = self._timer_end is not None
         left = max(self._timer_end - time.monotonic(), 0) if self._timer_end is not None else self._timer_left
         self._big_time(d, math.ceil(left), self.accent if running else self.look.fg)
-        d.text((W / 2, 200), "OK: " + ("Pause" if running else "Start") + "   Hoch/Runter: 1 Minute", self.look.dim, self._font(15), anchor="mm")
+        d.text((W / 2, 200), "OK: " + ("Pause" if running else tr("Start")) + tr("   Hoch/Runter: 1 Minute"), self.look.dim, self._font(15), anchor="mm")
 
     @staticmethod
     def _big_time(d: ImageDraw.ImageDraw, seconds: float, color: tuple) -> None:
@@ -1077,10 +1132,10 @@ class Display:
     def _draw_command(self, _img: Image.Image, d: ImageDraw.ImageDraw) -> None:
         text = self.feeds["command"].value
         if not self._command:
-            self._hint(d, "Noch kein Befehl eingetragen", "(am Rechner unter „Display“)")
+            self._hint(d, tr("Noch kein Befehl eingetragen"), tr("(am Rechner unter „Display“)"))
             return
         if text is None:
-            self._hint(d, "Befehl läuft …")
+            self._hint(d, tr("Befehl läuft …"))
             return
         lines = text.splitlines()[:12]
         longest = max(lines, key=len, default="")
@@ -1104,18 +1159,18 @@ class Display:
                     self._image = (self.image, mtime, src.crop((x, y, x + W, y + H)))
             img.paste(self._image[2])
         except (OSError, ValueError, Image.DecompressionBombError):
-            text = "Bild nicht lesbar" if self.image else "Kein Bild gewählt"
+            text = tr("Bild nicht lesbar") if self.image else tr("Kein Bild gewählt")
             d.text((W / 2, H / 2), text, self.look.dim, self._font(18), anchor="mm")
 
 
 def _rate(v: float) -> str:
-    return f"{v / 1e6:.1f} MB/s".replace(".", ",") if v >= 1e6 else f"{v / 1e3:.0f} kB/s"
+    return decimal(f"{v / 1e6:.1f} MB/s") if v >= 1e6 else f"{v / 1e3:.0f} kB/s"
 
 
 def _when(t: float) -> str:
     then, now = time.localtime(t), time.localtime()
     days = datetime.date(*now[:3]).toordinal() - datetime.date(*then[:3]).toordinal()
-    day = "heute" if days == 0 else "gestern" if days == 1 else time.strftime("%d.%m.", then)
+    day = tr("heute") if days == 0 else tr("gestern") if days == 1 else time.strftime(tr("%d.%m."), then)
     return f"{day} {time.strftime('%H:%M', then)}"
 
 
@@ -1123,7 +1178,7 @@ def _duration(seconds: float) -> str:
     minutes = int(seconds) // 60
     days, hours = minutes // 1440, minutes // 60 % 24
     if days:
-        return f"{days} {'Tag' if days == 1 else 'Tagen'}" + (f" {hours} h" if hours and days < 100 else "")
+        return f"{days} {tr('Tag') if days == 1 else tr('Tagen')}" + (f" {hours} h" if hours and days < 100 else "")
     return f"{hours} h {minutes % 60} min" if hours else f"{minutes} min"
 
 
@@ -1132,7 +1187,7 @@ def _size(v: float) -> str:
         v /= 1000**2 if unit == "MB" else 1000
         if v < 1000:
             break
-    return f"{v:.1f} {unit}".replace(".", ",") if v < 10 and unit != "MB" else f"{v:.0f} {unit}"
+    return decimal(f"{v:.1f} {unit}") if v < 10 and unit != "MB" else f"{v:.0f} {unit}"
 
 
 def test_pattern() -> Image.Image:
@@ -1144,7 +1199,7 @@ def test_pattern() -> Image.Image:
     for x in range(W):
         v = x * 255 // (W - 1)
         d.line((x, 161, x, H), fill=(v, v, v))
-    d.text((W / 2, 200), "GearTux LCD-Test", "#ff6358", font(20, True), anchor="mm")
+    d.text((W / 2, 200), tr("GearTux LCD-Test"), "#ff6358", font(20, True), anchor="mm")
     return img
 
 
@@ -1160,9 +1215,9 @@ def count_pattern(run: int, step: int | None) -> Image.Image:
     """Anzeige zum Zähltest. Mit step ändert sich das Bild ständig, damit laufend übertragen wird."""
     img = Image.new("RGB", (W, H), "#000000")
     d = ImageDraw.Draw(img)
-    d.text((W / 2, 60), f"Durchgang {run} von 2", "#ffd600", font(20, True), anchor="mm")
-    d.text((W / 2, 115), "20-mal OK drücken", "#ffffff", font(28, True), anchor="mm")
-    d.text((W / 2, 155), "danach kurz warten", "#ffffff", font(18, True), anchor="mm")
+    d.text((W / 2, 60), tr("Durchgang {} von 2", run), "#ffd600", font(20, True), anchor="mm")
+    d.text((W / 2, 115), tr("20-mal OK drücken"), "#ffffff", font(28, True), anchor="mm")
+    d.text((W / 2, 155), tr("danach kurz warten"), "#ffffff", font(18, True), anchor="mm")
     if step is not None:
         x = step * 12 % W
         d.rectangle((x, 200, x + 40, 220), fill="#ffd600")

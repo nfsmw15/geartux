@@ -9,22 +9,23 @@ from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QCheckBox, QFormLayout, QFrame, QScrollArea, QSystemTrayIcon, QVBoxLayout, QWidget
 
 from .. import __version__, prefs
+from ..i18n import tr
 from .pages import section
 from .widgets import NoWheelCombo, text_label
 
 GROUPS = (
-    ("Start", (
-        ("autostart", "Beim Anmelden starten",
-         "Ohne Autostart wirken Belegungen, Farben und SpaceMouse-Werte erst, wenn du GearTux öffnest."),
-        ("window_at_login", "Dabei das Fenster öffnen", "Sonst startet GearTux unauffällig im Hintergrund."),
+    (tr("Beim Start"), (
+        ("autostart", tr("Beim Anmelden starten"),
+         tr("Ohne Autostart wirken Belegungen, Farben und SpaceMouse-Werte erst, wenn du GearTux öffnest.")),
+        ("window_at_login", tr("Dabei das Fenster öffnen"), tr("Sonst startet GearTux unauffällig im Hintergrund.")),
     )),
-    ("Leiste", (
-        ("tray", "Symbol im Infobereich anzeigen",
-         "Das kleine Symbol zum schnellen Öffnen. Wo es sitzt, bestimmt deine Arbeitsoberfläche."),
-        ("close_to_tray", "Beim Schließen im Infobereich weiterlaufen", "Beenden geht dann über das Symbol."),
-        ("taskbar", "Fenster in der Leiste neben anderen Programmen zeigen", ""),
+    (tr("Leiste"), (
+        ("tray", tr("Symbol im Infobereich anzeigen"),
+         tr("Das kleine Symbol zum schnellen Öffnen. Wo es sitzt, bestimmt deine Arbeitsoberfläche.")),
+        ("close_to_tray", tr("Beim Schließen im Infobereich weiterlaufen"), tr("Beenden geht dann über das Symbol.")),
+        ("taskbar", tr("Fenster in der Leiste neben anderen Programmen zeigen"), ""),
     )),
-    ("Hinweise", (("battery_warning", "Bei schwachem Akku melden", "Ab 15 %, über das Symbol im Infobereich."),)),
+    (tr("Hinweise"), (("battery_warning", tr("Bei schwachem Akku melden"), tr("Ab 15 %, über das Symbol im Infobereich.")),)),
 )  # fmt: skip
 
 
@@ -42,7 +43,7 @@ class PreferencesPage(QScrollArea):
         lay = QVBoxLayout(body)
         lay.setContentsMargins(0, 0, 0, 24)
         lay.setSpacing(0)
-        lay.addWidget(text_label("Einstellungen", "title"))
+        lay.addWidget(text_label(tr("Einstellungen"), "title"))
         lay.addWidget(text_label(f"Version {__version__}", "sub"))
         inner = QVBoxLayout()
         inner.setContentsMargins(24, 12, 24, 0)
@@ -60,24 +61,29 @@ class PreferencesPage(QScrollArea):
                 if help_text:
                     rows.addWidget(text_label(help_text, "hint"))
                 if key == "taskbar" and not can_hide_from_taskbar():
-                    rows.addWidget(text_label("Unter Wayland lässt sich ein Fenster nicht aus der Leiste nehmen.", "hint"))
+                    rows.addWidget(text_label(tr("Unter Wayland lässt sich ein Fenster nicht aus der Leiste nehmen."), "hint"))
             inner.addWidget(card)
-        card, rows = section("Einblendung")
-        rows.addWidget(text_label("Zeigt auf dem Bildschirm, welche DPI-Stufe und welches Mausprofil gerade gelten und ob das Headset stumm ist.", "hint"))
+        card, rows = section(tr("Einblendung"))
+        rows.addWidget(text_label(tr("Zeigt auf dem Bildschirm, welche DPI-Stufe und welches Mausprofil gerade gelten und ob das Headset stumm ist."), "hint"))
         form = QFormLayout()
         self.combos: dict[str, NoWheelCombo] = {}
-        for key, label in (("overlay", "Anzeigen"), ("overlay_corner", "Wo")):
+        for key, label in (("language", tr("Sprache")), ("overlay", tr("Anzeigen")), ("overlay_corner", tr("Wo"))):
             combo = self.combos[key] = NoWheelCombo()
             for value, text in prefs.CHOICES[key].items():
                 combo.addItem(text, value)
             combo.setCurrentIndex(combo.findData(values[key]))
             combo.currentIndexChanged.connect(lambda _i, key=key, combo=combo: self._set(key, combo.currentData()))
-            form.addRow(label, combo)
+            if key == "language":
+                lang_card, lang_rows = section(label)
+                lang_rows.addWidget(combo)
+                inner.insertWidget(0, lang_card)
+            else:
+                form.addRow(label, combo)
         rows.addLayout(form)
         inner.addWidget(card)
         self.tray_hint = text_label(
-            "Deine Arbeitsoberfläche zeigt gerade keine Symbole im Infobereich. Unter GNOME braucht es dafür die "
-            "Erweiterung „AppIndicator“, bei Ubuntu ist sie schon dabei.", "hint")  # fmt: skip
+            tr("Deine Arbeitsoberfläche zeigt gerade keine Symbole im Infobereich. Unter GNOME braucht es dafür die "
+            "Erweiterung „AppIndicator“, bei Ubuntu ist sie schon dabei."), "hint")  # fmt: skip
         inner.addWidget(self.tray_hint)
         lay.addStretch()
         self.setWidget(body)

@@ -18,6 +18,7 @@ from . import controls, g19, lcd, macros, mic, mumble, online, space, teamspeak,
 from .focus import Watcher, app_name, candidates, enable_gnome_extension, running
 from .hidpp import CenturionDevice, Channel, DeviceOffline, FeatureDevice, HidppError, NotSupported
 from .hidraw import HidrawInfo, HidrawTransport, Transport, enumerate_hidraw
+from .i18n import tr
 from .onboard import Onboard
 
 log = logging.getLogger(__name__)
@@ -224,7 +225,7 @@ class Manager:
         except OSError as e:
             if self.issues.get(key) is None:
                 log.warning("%s (%s): %s", info.name, info.node, e)
-            self.issues[key] = f"{info.name}: kein Zugriff auf {info.node} ({e.strerror})"
+            self.issues[key] = tr("{}: kein Zugriff auf {} ({})", info.name, info.node, e.strerror)
             return
         self.issues.pop(key, None)
 
@@ -319,10 +320,10 @@ class Manager:
         m = d.mic = node.mic
         m.quiet(mic.AFTER_POWER)
         d.controls["mic_open"] = controls.Control(
-            "mic_open", "Mikrofon offen halten", "Audio", "toggle", m.set_enabled, lambda: m.enabled, value=m.enabled,
-            help="Nötig für Mithören und die Stumm-Anzeige: Das Headset spielt deine Stimme nur ein, solange ein Programm "
+            "mic_open", tr("Mikrofon offen halten"), tr("Audio"), "toggle", m.set_enabled, lambda: m.enabled, value=m.enabled,
+            help=tr("Nötig für Mithören und die Stumm-Anzeige: Das Headset spielt deine Stimme nur ein, solange ein Programm "
                  "das Mikrofon benutzt. Aufgenommen oder gespeichert wird nichts, der Desktop zeigt das Mikrofon aber "
-                 "als benutzt an.")  # fmt: skip
+                 "als benutzt an."))  # fmt: skip
 
     def _headset_report(self, node: Node, data: bytes) -> None:
         """Läuft im Lese-Thread. Rad: 01 01 = lauter, 01 02 = leiser, 01 00 = losgelassen."""
@@ -340,7 +341,7 @@ class Manager:
         s = node.mic.state()
         self.emit({"event": "mic_state", "device": d.id, "name": d.name, "show": pressed and d.online, **s})
         if pressed and d.online and self.g19 and not self.g19.display.in_menu:
-            self.g19.display.toast("Mikrofon stumm" if s["muted"] else "Mikrofon an")
+            self.g19.display.toast(tr("Mikrofon stumm") if s["muted"] else tr("Mikrofon an"))
 
     def _restore(self, d: AnyDevice) -> None:
         if isinstance(d, HidppDevice) and d.mic:
@@ -385,8 +386,8 @@ class Manager:
         except OSError as e:  # USBError ist ein OSError
             if "g19" not in self.issues:
                 log.warning("G19: %s", e)
-            reason = "keine Berechtigung" if e.errno == 13 else "von anderem Programm belegt" if e.errno == 16 else str(e)
-            self.issues["g19"] = f"Logitech G19: kein Zugriff ({reason})"
+            reason = tr("keine Berechtigung") if e.errno == 13 else tr("von anderem Programm belegt") if e.errno == 16 else str(e)
+            self.issues["g19"] = tr("Logitech G19: kein Zugriff ({})", reason)
             return
         self.issues.pop("g19", None)
         with self._lock:
@@ -422,7 +423,7 @@ class Manager:
             except space.TooOld:
                 self._retry_at["space"] = time.monotonic() + 60
                 if name := space.plugged_in():
-                    self.issues["space"] = f"{name}: Der Systemdienst spacenavd ist zu alt, nötig ist Version 1.0"
+                    self.issues["space"] = tr("{}: Der Systemdienst spacenavd ist zu alt, nötig ist Version 1.0", name)
                 return
             except OSError as e:
                 log.info("spacenavd: %s", e)
@@ -430,7 +431,7 @@ class Manager:
         if not client:
             name = space.plugged_in()
             if name:
-                self.issues["space"] = f"{name}: Der Systemdienst spacenavd läuft nicht (Paket „spacenavd“)"
+                self.issues["space"] = tr("{}: Der Systemdienst spacenavd läuft nicht (Paket „spacenavd“)", name)
             else:
                 self.issues.pop("space", None)
             return
@@ -682,7 +683,7 @@ class Manager:
                 v = max(10, min(100, dev.controls["lcd_brightness"].value + value))
                 self.set_control(dev.id, "lcd_brightness", v)
                 if not dev.display.in_menu:
-                    dev.display.toast(f"Helligkeit {v} %")
+                    dev.display.toast(tr("Helligkeit {} %", v))
 
         self._tasks.put(apply)
 
@@ -696,12 +697,12 @@ class Manager:
         for d in self._devices():
             if d.id == dev_id:
                 return d
-        raise ValueError("Gerät nicht gefunden")
+        raise ValueError(tr("Gerät nicht gefunden"))
 
     def _online(self, dev_id: str) -> AnyDevice:
         d = self._find(dev_id)
         if not d.online:
-            raise DeviceOffline(f"{d.name} ist gerade nicht erreichbar")
+            raise DeviceOffline(tr("{} ist gerade nicht erreichbar", d.name))
         return d
 
     @staticmethod
@@ -717,7 +718,7 @@ class Manager:
         issues += [f"{d.name}: {d.mic.problem}" for d in self._devices()
                    if isinstance(d, HidppDevice) and d.mic and d.online and d.mic.problem]  # fmt: skip
         if not os.access("/dev/uinput", os.W_OK):
-            issues.append("Virtuelle Tastatur: kein Zugriff auf /dev/uinput, Tastenmakros gehen nicht")
+            issues.append(tr("Virtuelle Tastatur: kein Zugriff auf /dev/uinput, Tastenmakros gehen nicht"))
         return {
             "devices": [self._summary(d) for d in self._devices()], "issues": issues,
             "unsupported": self._unsupported(), "layout": self.config.data["layout"],
@@ -758,7 +759,7 @@ class Manager:
         d = self._online(dev_id)
         c = d.controls.get(control)
         if not c:
-            raise ValueError(f"{d.name} hat keine Einstellung {control!r}")
+            raise ValueError(tr("{} hat keine Einstellung {!r}", d.name, control))
         if isinstance(d, space.SpaceMouse):
             value = c.normalize(value)
             with self._lock:
@@ -799,7 +800,7 @@ class Manager:
 
     def set_bank(self, dev_id: str, bank: int) -> None:
         if bank not in (1, 2, 3):
-            raise ValueError("Ebene muss 1, 2 oder 3 sein")
+            raise ValueError(tr("Ebene muss 1, 2 oder 3 sein"))
         d = self._find(dev_id)
         with self._lock:
             self.config.device(d.id)["bank"] = bank
@@ -818,7 +819,7 @@ class Manager:
         with self._lock:
             c = self.config.device(d.id)
             active = self._program(c)
-            name = c["programs"][active]["name"] if active else "Standard"
+            name = c["programs"][active]["name"] if active else tr("Standard")
             changed = self._shown.get(d.id) != active
             self._shown[d.id] = active
         if isinstance(d, space.SpaceMouse):
@@ -826,7 +827,7 @@ class Manager:
         if isinstance(d, g19.G19):
             d.display.program = name if c["pinned"] is not None else f"Auto ({name})"
             if changed and not d.display.in_menu:
-                d.display.toast(f"Belegung: {name}")
+                d.display.toast(tr("Belegung: {}", name))
             d.display.wake.set()
         self.emit({"event": "program", "device": d.id, "active": active, "pinned": c["pinned"]})
 
@@ -863,10 +864,10 @@ class Manager:
         if self._extension_seen:
             mode = "gnome"
         hint = {
-            "gnome": "" if self._extension_seen else "Zum Einrichten der Erkennung bitte einmal ab- und wieder anmelden.",
-            "manual": "Diese Oberfläche verrät nicht, welches Programm vorn ist. Umschalten geht hier von Hand: "
-                      "unten bei „Es gilt“ oder am G19-Display.",
-            "noxprop": "Für die automatische Erkennung fehlt das Programm „xprop“ (Paket x11-utils).",
+            "gnome": "" if self._extension_seen else tr("Zum Einrichten der Erkennung bitte einmal ab- und wieder anmelden."),
+            "manual": tr("Diese Oberfläche verrät nicht, welches Programm vorn ist. Umschalten geht hier von Hand: "
+                      "unten bei „Es gilt“ oder am G19-Display."),
+            "noxprop": tr("Für die automatische Erkennung fehlt das Programm „xprop“ (Paket x11-utils)."),
         }.get(mode, "")  # fmt: skip
         found: dict[str, str] = {}
         for ids, name in running(mode, self._windows):
@@ -880,7 +881,7 @@ class Manager:
         d = self._find(dev_id)
         program = program.strip().lower()
         if not program or not d.bindable:
-            raise ValueError("Programm fehlt")
+            raise ValueError(tr("Programm fehlt"))
         with self._lock:
             entry: dict = {"name": name.strip() or program, "bindings": {}, "settings": {}}
             self.config.device(d.id)["programs"].setdefault(program, entry)
@@ -914,7 +915,7 @@ class Manager:
     def _target(c: dict, program: str | None) -> dict:
         """Wohin eine Änderung gehört: in die Grundeinstellung oder zu einem Programm."""
         if program and program not in c["programs"]:
-            raise ValueError("Für dieses Programm gibt es keine Belegung")
+            raise ValueError(tr("Für dieses Programm gibt es keine Belegung"))
         return c["programs"][program] if program else c
 
     def pin_program(self, dev_id: str, program: str | None) -> None:
@@ -923,7 +924,7 @@ class Manager:
         with self._lock:
             c = self.config.device(d.id)
             if program and program not in c["programs"]:
-                raise ValueError("Für dieses Programm gibt es keine Belegung")
+                raise ValueError(tr("Für dieses Programm gibt es keine Belegung"))
             c["pinned"] = program
             self.config.save()
         self._show_program(d)
@@ -931,14 +932,14 @@ class Manager:
     def set_binding(self, dev_id: str, bank: int, key: str, action: dict | None, program: str | None = None) -> None:
         d = self._find(dev_id)
         if key not in d.bindable or bank not in (1, 2, 3):
-            raise ValueError("Diese Taste ist nicht belegbar")
+            raise ValueError(tr("Diese Taste ist nicht belegbar"))
         if action and action.get("type") == "pass":
             if not program:
-                raise ValueError("Weitergeben gibt es nur für einzelne Programme")
+                raise ValueError(tr("Weitergeben gibt es nur für einzelne Programme"))
             action = {"type": "pass", "value": ""}
         elif action and action.get("type") == "space":
             if not isinstance(d, space.SpaceMouse) or action.get("value") not in space.FUNCTIONS:
-                raise ValueError("Diese Funktion gibt es nur auf der SpaceMouse")
+                raise ValueError(tr("Diese Funktion gibt es nur auf der SpaceMouse"))
             action = {"type": "space", "value": action["value"]}
         else:
             action = macros.validate(action, self.config.data["layout"])
@@ -956,7 +957,7 @@ class Manager:
 
     def set_layout(self, layout: str) -> None:
         if layout not in macros.keys.CHARMAPS:
-            raise ValueError("Layout muss de oder us sein")
+            raise ValueError(tr("Layout muss de oder us sein"))
         with self._lock:
             self.config.data["layout"] = layout
             self.config.save()
@@ -964,7 +965,7 @@ class Manager:
     def _onboard(self, dev_id: str) -> tuple[HidppDevice, Onboard]:
         d = self._online(dev_id)
         if not isinstance(d, HidppDevice) or not d.onboard:
-            raise ValueError(f"{d.name} hat keinen bearbeitbaren Profilspeicher")
+            raise ValueError(tr("{} hat keinen bearbeitbaren Profilspeicher", d.name))
         return d, d.onboard
 
     def onboard_read(self, dev_id: str) -> dict:
@@ -1022,17 +1023,19 @@ class Manager:
             if "pages" in changes:
                 pages = changes["pages"]
                 if not isinstance(pages, list) or not pages or any(p not in lcd.PAGES for p in pages):
-                    raise ValueError("Mindestens eine gültige Displayseite wählen")
+                    raise ValueError(tr("Mindestens eine gültige Displayseite wählen"))
             if changes.get("theme", "dark") not in lcd.THEMES:
-                raise ValueError("Unbekanntes Design")
+                raise ValueError(tr("Unbekanntes Design"))
             if changes.get("blue", 100) not in range(101):
-                raise ValueError("Blauanteil: 0 bis 100")
+                raise ValueError(tr("Blauanteil: 0 bis 100"))
             if "accent" in changes:
                 controls.effects.parse_color(changes["accent"])
+            if not all(isinstance(changes.get(k, True), bool) for k in ("ts_moves", "ts_chat")):
+                raise ValueError(tr("{}: an/aus erwartet", "TeamSpeak"))
             if "servers" in changes:
                 lcd.feeds.parse_servers(changes["servers"])
             if not isinstance(changes.get("command", ""), str) or changes.get("command_every", 10) not in range(1, 3601):
-                raise ValueError("Befehl oder Abstand ungültig")
+                raise ValueError(tr("Befehl oder Abstand ungültig"))
             c = self.config.data["lcd"]
             changes = online.check_changes(changes, c)
             if changes:
@@ -1048,11 +1051,11 @@ class Manager:
 
     def _online_source(self, page: str) -> Any:
         if page not in online.PREFIX:
-            raise ValueError(f"Unbekannte Seite: {page}")
+            raise ValueError(tr("Unbekannte Seite: {}", page))
         with self._lock:
             source = online.build(page, self.config.data["lcd"])
         if not source:
-            raise ValueError("Adresse oder Token fehlt noch")
+            raise ValueError(tr("Adresse oder Token fehlt noch"))
         return source
 
     def online_check(self, page: str) -> dict:
@@ -1074,10 +1077,10 @@ class Manager:
         """In TeamSpeak oder Mumble umschalten oder mit what="raum" den Raum wechseln."""
         kinds = {"teamspeak": teamspeak.TeamSpeak, "teamspeak6": teamspeak6.TeamSpeak6, "mumble": mumble.Mumble}
         if program not in kinds:
-            raise ValueError(f"Unbekannt: {program}")
+            raise ValueError(tr("Unbekannt: {}", program))
         can = [*kinds[program].switches, *(["raum"] if hasattr(kinds[program], "join_name") else [])]
         if what not in can:
-            raise ValueError(f"Unbekannt: {what}, möglich sind {', '.join(can)}")
+            raise ValueError(tr("Unbekannt: {}, möglich sind {}", what, ', '.join(can)))
         if self.g19:
             screen = self.g19.display
             return screen.voice_join(program, room) if what == "raum" else screen.voice_toggle(program, what)
@@ -1091,7 +1094,7 @@ class Manager:
 
     def lcd_preview(self) -> str:
         if not self.g19:
-            raise ValueError("Keine G19 angeschlossen")
+            raise ValueError(tr("Keine G19 angeschlossen"))
         buf = io.BytesIO()
         (self.g19.pattern or self.g19.display.render()).save(buf, "PNG")
         return base64.b64encode(buf.getvalue()).decode()
@@ -1103,18 +1106,18 @@ class Manager:
         if isinstance(d, g19.G19):  # eine LED-Fläche, deren Farbe je Ebene gespeichert ist
             zones = [d.controls[f"color.{d.bank}"]]
         if not zones:
-            raise ValueError(f"{d.name} hat keine steuerbaren LEDs")
+            raise ValueError(tr("{} hat keine steuerbaren LEDs", d.name))
         if not self._work.acquire(blocking=False):
-            raise ValueError("Es läuft bereits ein Vorgang mit diesem Gerät")
+            raise ValueError(tr("Es läuft bereits ein Vorgang mit diesem Gerät"))
 
         def say(text: str, color: str = "") -> None:
             self.emit({"event": "led_test", "device": d.id, "text": text, "color": color})
 
         def run() -> None:
-            text = "LED-Test beendet, vorherige Beleuchtung wiederhergestellt."
+            text = tr("LED-Test beendet, vorherige Beleuchtung wiederhergestellt.")
             try:
                 for z in zones:
-                    for name, color in (("Rot", "#ff0000"), ("Grün", "#00ff00"), ("Blau", "#0000ff"), ("Weiß", "#ffffff"), ("Aus", "#000000")):
+                    for name, color in ((tr("Rot"), "#ff0000"), (tr("Grün"), "#00ff00"), (tr("Blau"), "#0000ff"), (tr("Weiß"), "#ffffff"), (tr("Aus"), "#000000")):
                         say(f"{z.label}: {name}", color)
                         z.write(color if z.kind == "color" else {"effect": 1, "color": color})
                         if self._stop.wait(step):
@@ -1124,17 +1127,17 @@ class Manager:
                     d.set_bank_leds([led])
                     self._stop.wait(step / 2)
                 if isinstance(d, g19.G19):
-                    say("Display: Testbild")
+                    say(tr("Display: Testbild"))
                     d.pattern = lcd.test_pattern()
                     d.display.wake.set()
                     self._stop.wait(step * 4)
             except (HidppError, DeviceOffline, OSError) as e:
-                text = f"LED-Test abgebrochen: {e}"
+                text = tr("LED-Test abgebrochen: {}", e)
             finally:
                 try:
                     self._restore_leds(d, zones)
                 except (HidppError, DeviceOffline, OSError, ValueError) as e:
-                    text = f"Vorherige Beleuchtung nicht wiederhergestellt: {e}"
+                    text = tr("Vorherige Beleuchtung nicht wiederhergestellt: {}", e)
                 self._work.release()
                 say("")
                 self.emit({"event": "led_test_done", "device": d.id, "text": text})
@@ -1149,9 +1152,9 @@ class Manager:
         """
         d = self.g19
         if not d:
-            raise ValueError("Keine G19 verbunden")
+            raise ValueError(tr("Keine G19 verbunden"))
         if not self._work.acquire(blocking=False):
-            raise ValueError("Es läuft bereits ein Vorgang mit diesem Gerät")
+            raise ValueError(tr("Es läuft bereits ein Vorgang mit diesem Gerät"))
 
         def say(text: str, done: bool = False) -> None:
             self.emit({"event": "key_count", "device": d.id, "text": text, "done": done})
@@ -1171,21 +1174,18 @@ class Manager:
 
         def run() -> None:
             try:
-                say("Durchgang 1 von 2: drücke 20-mal zügig OK neben dem Display.")
+                say(tr("Durchgang 1 von 2: drücke 20-mal zügig OK neben dem Display."))
                 d.lcd_reports.clear()
                 calm = count(False)
                 d.frame_times.clear()
-                say(f"Durchgang 1: {calm} erkannt. Jetzt Durchgang 2, noch einmal 20-mal OK.")
+                say(tr("Durchgang 1: {} erkannt. Jetzt Durchgang 2, noch einmal 20-mal OK.", calm))
                 busy = count(True)
                 frames = sorted(d.frame_times) or [0.0]
                 masks = [mask for _t, mask in d.lcd_reports]
                 pairs = list(zip([0, *masks], masks, strict=False))
                 lost_down = sum(a == b == 0 for a, b in pairs)
                 lost_up = sum(a == b != 0 for a, b in pairs)
-                text = (f"Display in Ruhe: {calm} von 20 erkannt. Display in Betrieb: {busy} von 20. "
-                        f"Ein Bild braucht {frames[len(frames) // 2] * 1000:.0f} ms, höchstens {frames[-1] * 1000:.0f} ms. "
-                        f"Meldungen: {len(masks)}, ohne Drücken: {lost_down}, ohne Loslassen: {lost_up}, "
-                        f"Leseart: {'dauerhaft' if d.reading_always else 'einzeln'}.")  # fmt: skip
+                text = (tr("Display in Ruhe: {} von 20 erkannt. Display in Betrieb: {} von 20. Ein Bild braucht {:.0f} ms, höchstens {:.0f} ms. Meldungen: {}, ohne Drücken: {}, ohne Loslassen: {}, Leseart: {}.", calm, busy, frames[len(frames) // 2] * 1000, frames[-1] * 1000, len(masks), lost_down, lost_up, tr('dauerhaft') if d.reading_always else tr('einzeln')))  # fmt: skip
                 log.info("Zähltest: %s", text)
             finally:
                 self._presses = None
@@ -1200,31 +1200,51 @@ class Manager:
         """Wechselt zwischen 100 und 255: nur im direkten Wechsel fällt ein kleiner Unterschied auf."""
         d = self.g19
         if not d:
-            raise ValueError("Keine G19 verbunden")
+            raise ValueError(tr("Keine G19 verbunden"))
         if not self._work.acquire(blocking=False):
-            raise ValueError("Es läuft bereits ein Vorgang mit diesem Gerät")
+            raise ValueError(tr("Es läuft bereits ein Vorgang mit diesem Gerät"))
 
         def run() -> None:
-            text = "Test beendet. War A heller, B heller, oder beides gleich?"
+            text = tr("Test beendet. War A heller, B heller, oder beides gleich?")
             try:
                 for name, v in BRIGHTNESS_STEPS:
                     d.raw_brightness(v)
                     d.pattern = lcd.brightness_pattern(name)
                     d.display.wake.set()
-                    self.emit({"event": "lcd_test", "device": d.id, "text": f"{name} (Wert {v})", "done": False})
+                    self.emit({"event": "lcd_test", "device": d.id, "text": tr("{} (Wert {})", name, v), "done": False})
                     if self._stop.wait(step):
                         break
             except OSError as e:
-                text = f"Test abgebrochen: {e}"
+                text = tr("Test abgebrochen: {}", e)
             finally:
                 d.pattern = None
                 d.display.wake.set()
                 try:
                     d.raw_brightness(d.controls["lcd_brightness"].value)
                 except OSError as e:
-                    text = f"Helligkeit nicht wiederhergestellt: {e}"
+                    text = tr("Helligkeit nicht wiederhergestellt: {}", e)
                 self._work.release()
                 self.emit({"event": "lcd_test", "device": d.id, "text": text, "done": True})
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def lcd_logo_test(self, pause: float = 12) -> None:
+        """Startet das Zusatzgerät der G19 neu und lässt es eine Weile in Ruhe. Zeigt sich dabei das Logo, taugt das fürs Beenden."""
+        with self._lock:
+            d = self.g19
+            if not d:
+                raise ValueError(tr("Keine G19 verbunden"))
+            if not self._work.acquire(blocking=False):
+                raise ValueError(tr("Es läuft bereits ein Vorgang mit diesem Gerät"))
+            self._retry_at["g19"] = time.monotonic() + pause
+            self.g19 = None
+
+        def run() -> None:
+            try:
+                self._release_keys(d)
+                d.close(reset=True)
+            finally:
+                self._work.release()
 
         threading.Thread(target=run, daemon=True).start()
 

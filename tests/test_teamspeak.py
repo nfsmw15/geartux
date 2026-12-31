@@ -41,7 +41,12 @@ class Handler(socketserver.StreamRequestHandler):
             if not s.online:
                 self.send("error id=1794 msg=not\\sconnected")
                 continue
-            if cmd == "use":
+            if s.inject and cmd == "whoami":
+                self.send(s.inject)
+                s.inject = ""
+            if cmd == "clientnotifyregister":
+                s.registered.append(args)
+            elif cmd == "use":
                 data = ["selected schandlerid=1"]
             elif cmd == "whoami":
                 data = [f"clid=5 cid={s.room}"]
@@ -76,6 +81,7 @@ def ts(tmp_path, monkeypatch):
     s = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
     s.daemon_threads = True
     s.online, s.conns, s.room = True, [], "2"
+    s.registered, s.inject = [], ""
     s.me = {"client_input_muted": 0, "client_output_muted": 0, "client_away": 0}
     s.others = ["clid=7 cid=2 client_type=0 client_nickname=Anna\\s\\/\\sB client_flag_talking=1 client_input_muted=0",
                 "clid=8 cid=3 client_type=0 client_nickname=Woanders", "clid=9 cid=2 client_type=1 client_nickname=Bot"]  # fmt: skip
@@ -170,3 +176,23 @@ def test_display_page_and_key(ts, rig):
 def test_without_keyboard(ts, rig):
     m = rig.start()
     assert m.voice("teamspeak", "ton") == "Ton stumm"
+
+
+def test_follow(ts):
+    """Kommen, Gehen und Nachrichten, auch wenn sie mitten in einer Abfrage eintreffen."""
+    seen, chats, on = [], [], [True]
+    client = teamspeak.TeamSpeak(ts.server_address[1])
+    t = threading.Thread(target=client.follow, args=(lambda: on[0], seen.append, lambda *a: chats.append(a)))
+    t.start()
+    assert wait_for(lambda: seen)
+    assert len(ts.registered) == 5
+    ts.others.append("clid=9 cid=2 client_type=0 client_nickname=Neu")
+    ts.conns[-1].sendall(b"notifyclientmoved schandlerid=1 ctid=2 reasonid=0 clid=9\n\r")
+    assert wait_for(lambda: any(p["name"] == "Neu" for p in seen[-1]["people"]))
+    ts.inject = "notifytextmessage schandlerid=1 targetmode=1 msg=Hallo\\sdu invokerid=7 invokername=Anna"
+    ts.conns[-1].sendall(b"notifytextmessage schandlerid=1 targetmode=2 msg=selbst invokerid=5 invokername=Ich\n\r")
+    assert wait_for(lambda: chats)
+    assert chats == [("Anna", "Hallo du", True)]
+    on[0] = False
+    t.join(3)
+    assert not t.is_alive()

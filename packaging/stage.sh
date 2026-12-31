@@ -5,7 +5,7 @@ src=$(cd "$(dirname "$0")/.." && pwd)
 to=$1
 app=$to/usr/share/geartux
 mkdir -p "$app"
-(cd "$src" && find geartux -type f \( -name '*.py' -o -name '*.png' \)) | while read -r f; do
+(cd "$src" && find geartux -type f \( -name '*.py' -o -name '*.png' -o -name '*.json' \)) | while read -r f; do
     install -Dm644 "$src/$f" "$app/$f"
 done
 # Erweiterung für Mumble, GearTux legt sie bei Bedarf in dessen persönlichen Ordner

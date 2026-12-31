@@ -1,4 +1,8 @@
+import os
+
 import pytest
+
+os.environ["GEARTUX_LANG"] = "de"  # vor dem Laden von geartux, die Texte stehen danach fest
 
 from geartux import macros, sim
 from geartux.config import Config

@@ -35,6 +35,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import keys
+from ..i18n import tr
 from ..online import MAX_ENTITIES, parse_entities
 from ..space import AXES
 from ..tools import describe_action
@@ -53,10 +54,10 @@ from .widgets import (
 )
 
 PAGE_TIPS = {
-    "teamspeak": "In TeamSpeak 3 muss das Addon ClientQuery eingeschaltet sein.",
-    "teamspeak6": "In TeamSpeak 6 „Remote Apps“ einschalten und GearTux dort erlauben. Zum Umschalten in den Tastenbelegungen von "
-                  "TeamSpeak eine Aktion anlegen und statt einer Taste „Mikrofon“ im Menü am Display drücken.",
-    "mumble": "Zeigt den Raum und wer gerade spricht. Für alle Räume und Leute siehe „Einrichten“.",
+    "teamspeak": tr("In TeamSpeak 3 muss das Addon ClientQuery eingeschaltet sein."),
+    "teamspeak6": tr("In TeamSpeak 6 „Remote Apps“ einschalten und GearTux dort erlauben. Zum Umschalten in den Tastenbelegungen von "
+                  "TeamSpeak eine Aktion anlegen und statt einer Taste „Mikrofon“ im Menü am Display drücken."),
+    "mumble": tr("Zeigt den Raum und wer gerade spricht. Für alle Räume und Leute siehe „Einrichten“."),
 }  # fmt: skip
 
 
@@ -101,32 +102,31 @@ class ProgramBox(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(18, 14, 18, 16)
         lay.setSpacing(10)
-        lay.addWidget(text_label("Programm", "h2"))
-        what = "Werte ohne eigene Einstellung" if settings else "Tasten ohne eigene Belegung"
+        lay.addWidget(text_label(tr("Programm"), "h2"))
+        what = tr("Werte ohne eigene Einstellung") if settings else tr("Tasten ohne eigene Belegung")
         lay.addWidget(text_label(
-            "Lege für einzelne Programme etwas Eigenes an. GearTux schaltet um, sobald das Programm vorn ist. "
-            f"{what} bleiben dort wie sonst.", "hint"))  # fmt: skip
+            tr("Lege für einzelne Programme etwas Eigenes an. GearTux schaltet um, sobald das Programm vorn ist. {} bleiben dort wie sonst.", what), "hint"))  # fmt: skip
         row = QHBoxLayout()
-        row.addWidget(QLabel("Bearbeiten"))
+        row.addWidget(QLabel(tr("Bearbeiten")))
         self.programs = NoWheelCombo()
         self.programs.currentIndexChanged.connect(lambda _i: self._edit())
         row.addWidget(self.programs, 1)
-        self.add_button = QPushButton("Programm hinzufügen …")
+        self.add_button = QPushButton(tr("Programm hinzufügen …"))
         self.add_button.clicked.connect(lambda: api.call("apps", self._choose))
         row.addWidget(self.add_button)
-        self.reset_button = QPushButton("Wie sonst")
-        self.reset_button.setToolTip("Eigene Achsenwerte dieses Programms verwerfen, die Tasten bleiben")
+        self.reset_button = QPushButton(tr("Wie sonst"))
+        self.reset_button.setToolTip(tr("Eigene Achsenwerte dieses Programms verwerfen, die Tasten bleiben"))
         self.reset_button.setVisible(settings)
         self.reset_button.clicked.connect(
             lambda: api.call("reset_program_settings", dev_id=self.id, program=self.program)
         )
         row.addWidget(self.reset_button)
-        self.remove_button = QPushButton("Entfernen")
+        self.remove_button = QPushButton(tr("Entfernen"))
         self.remove_button.clicked.connect(self._remove)
         row.addWidget(self.remove_button)
         lay.addLayout(row)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Es gilt"))
+        row.addWidget(QLabel(tr("Es gilt")))
         self.pin = NoWheelCombo()
         self.pin.currentIndexChanged.connect(
             lambda _i: api.call("pin_program", dev_id=self.id, program=self.pin.currentData())
@@ -147,12 +147,12 @@ class ProgramBox(QFrame):
         with QSignalBlocker(self.programs), QSignalBlocker(self.pin):
             self.programs.clear()
             self.pin.clear()
-            self.programs.addItem("Alle Programme", None)
-            self.pin.addItem("Automatisch nach Programm", None)
-            self.pin.addItem("Immer: Alle Programme", "")
+            self.programs.addItem(tr("Alle Programme"), None)
+            self.pin.addItem(tr("Automatisch nach Programm"), None)
+            self.pin.addItem(tr("Immer: Alle Programme"), "")
             for name, pid in items:
                 self.programs.addItem(name, pid)
-                self.pin.addItem(f"Immer: {name}", pid)
+                self.pin.addItem(tr("Immer: {}", name), pid)
             ids = [None, *(pid for _, pid in items)]
             self.programs.setCurrentIndex(ids.index(self.program) if self.program in ids else 0)
         self._show_pin()
@@ -173,7 +173,7 @@ class ProgramBox(QFrame):
         self._show_hint(info)
         have = {p["id"] for p in self.dev["programs"]}
         self.menu = QMenu(self)
-        for title, key in (("Gerade gestartet", "running"), ("Zuletzt benutzt", "recent")):
+        for title, key in ((tr("Gerade gestartet"), "running"), (tr("Zuletzt benutzt"), "recent")):
             new = [a for a in info[key] if a["id"] not in have]
             have |= {a["id"] for a in new}
             if new:
@@ -182,13 +182,13 @@ class ProgramBox(QFrame):
                 label = "    " + a["name"].replace("&", "&&")
                 self.menu.addAction(label).triggered.connect(lambda _c, a=a: self.add(a["id"], a["name"]))
         if self.menu.isEmpty():
-            self.menu.addAction("Kein weiteres Programm gestartet").setEnabled(False)
+            self.menu.addAction(tr("Kein weiteres Programm gestartet")).setEnabled(False)
         self.menu.addSeparator()
-        self.menu.addAction("Namen eingeben …").triggered.connect(self._ask)
+        self.menu.addAction(tr("Namen eingeben …")).triggered.connect(self._ask)
         self.menu.popup(self.add_button.mapToGlobal(self.add_button.rect().bottomLeft()))
 
     def _ask(self) -> None:
-        text, ok = QInputDialog.getText(self, "Programm hinzufügen", "Name des Programms, z. B. firefox oder gimp:")
+        text, ok = QInputDialog.getText(self, tr("Programm hinzufügen"), tr("Name des Programms, z. B. firefox oder gimp:"))
         if ok and text.strip():
             self.add(text, text.strip())
 
@@ -203,7 +203,7 @@ class ProgramBox(QFrame):
 
     def _remove(self) -> None:
         name = self.programs.currentText()
-        if QMessageBox.question(self, "Programm entfernen?", f"Alle eigenen Tasten und Werte für {name} werden gelöscht.") \
+        if QMessageBox.question(self, tr("Programm entfernen?"), tr("Alle eigenen Tasten und Werte für {} werden gelöscht.", name)) \
                 == QMessageBox.StandardButton.Yes:  # fmt: skip
             self.api.call("remove_program", dev_id=self.id, program=self.program)
 
@@ -251,7 +251,7 @@ class SettingsPage(Page):
                 lay.addLayout(row)
             self.lay.addWidget(box)
         if not groups:
-            self.lay.addWidget(text_label("Dieses Gerät bietet keine Einstellungen an.", "hint"))
+            self.lay.addWidget(text_label(tr("Dieses Gerät bietet keine Einstellungen an."), "hint"))
         self.lay.addStretch()
 
     def _input(self, c: dict) -> QWidget:
@@ -323,9 +323,9 @@ class KeysPage(Page):
         self.box = ProgramBox(api, dev)
         self.box.changed.connect(self._program_changed)
         self.lay.addWidget(self.box)
-        box, lay = section("Ebene" if dev["banks"] else "")
+        box, lay = section(tr("Ebene") if dev["banks"] else "")
         if dev["banks"]:
-            lay.addWidget(text_label("Jede G-Taste hat drei Belegungen. Umgeschaltet wird hier oder mit M1 bis M3 an der Tastatur.", "hint"))
+            lay.addWidget(text_label(tr("Jede G-Taste hat drei Belegungen. Umgeschaltet wird hier oder mit M1 bis M3 an der Tastatur."), "hint"))
         row = QHBoxLayout()
         self.banks = QButtonGroup(self)
         for i in (1, 2, 3):
@@ -337,17 +337,17 @@ class KeysPage(Page):
             row.addWidget(b)
         self.banks.idClicked.connect(lambda i: api.call("set_bank", dev_id=self.id, bank=i))
         row.addStretch()
-        row.addWidget(QLabel("Tastaturlayout für Text"))
+        row.addWidget(QLabel(tr("Tastaturlayout für Text")))
         combo = NoWheelCombo()
-        combo.addItem("Deutsch", "de")
-        combo.addItem("US-Englisch", "us")
+        combo.addItem(tr("Deutsch"), "de")
+        combo.addItem(tr("US-Englisch"), "us")
         combo.setCurrentIndex(combo.findData(layout))
         combo.currentIndexChanged.connect(lambda _i: self._layout(combo.currentData()))
         row.addWidget(combo)
         lay.addLayout(row)
         self.lay.addWidget(box)
 
-        box, lay = section("Tasten")
+        box, lay = section(tr("Tasten"))
         grid = QGridLayout()
         grid.setSpacing(8)
         self.buttons: dict[str, QPushButton] = {}
@@ -396,15 +396,15 @@ class KeysPage(Page):
             shared = self.dev["bindings"].get(str(self.bank), {}).get(k) if self.box.program and not action else None
             text = describe_action(action or shared).replace("&", "&&")
             if shared:
-                text = f"wie sonst: {text}"
+                text = tr("wie sonst: {}", text)
             b.setText(f"{KEY_NAMES.get(k, k)}\n{text if len(text) < 27 else text[:25] + '…'}")
 
     def select(self, key: str) -> None:
         self.key = key
         self.buttons[key].setChecked(True)
-        level = f" auf Ebene M{self.bank}" if self.dev["banks"] else ""
+        level = tr(" auf Ebene M{}", self.bank) if self.dev["banks"] else ""
         where = f" in {self.box.programs.currentText()}" if self.box.program else ""
-        self.title.setText(f"{'Taste ' if not self.dev['banks'] else ''}{KEY_NAMES.get(key, key)}{level}{where}")
+        self.title.setText(f"{tr('Taste ') if not self.dev['banks'] else ''}{KEY_NAMES.get(key, key)}{level}{where}")
         self.editor.load(self._binding(key))
 
     def _save(self, action: dict | None) -> None:
@@ -432,13 +432,13 @@ class ButtonCombo(NoWheelCombo):
     def __init__(self, action: dict, info: dict):
         super().__init__()
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        for n, label in ((1, "Linksklick"), (2, "Rechtsklick"), (3, "Mittelklick"), (4, "Zurück"), (5, "Vorwärts")):
+        for n, label in ((1, tr("Linksklick")), (2, tr("Rechtsklick")), (3, tr("Mittelklick")), (4, tr("Zurück")), (5, tr("Vorwärts"))):
             self.addItem(label, {"type": "mouse", "button": n})
         for f in info["functions"]:
             self.addItem(f["label"], {"type": "function", "code": f["value"]})
         for f in info["consumer"]:
             self.addItem(f["label"], {"type": "consumer", "code": f["value"]})
-        self.addItem("Ohne Funktion", {"type": "disabled"})
+        self.addItem(tr("Ohne Funktion"), {"type": "disabled"})
         self.set_action(action)
 
     def set_action(self, action: dict) -> None:
@@ -464,7 +464,7 @@ class ProfilePage(Page):
         self.index = 0
         self.changes: dict = {}
         self._loaded = False
-        self.lay.addWidget(text_label("Profile werden aus der Maus gelesen …", "hint"))
+        self.lay.addWidget(text_label(tr("Profile werden aus der Maus gelesen …"), "hint"))
 
     def on_show(self, visible: bool) -> None:
         if visible and not self._loaded:
@@ -485,7 +485,7 @@ class ProfilePage(Page):
 
     def _profile_label(self, q: dict) -> str:
         i = q["index"]
-        return f"{i + 1}" + (" ● aktiv" if i == self.info["active"] else "" if q["enabled"] else " (aus)")
+        return f"{i + 1}" + (tr(" ● aktiv") if i == self.info["active"] else "" if q["enabled"] else tr(" (aus)"))
 
     def _change(self, key: str, value: Any) -> None:
         self.changes[key] = value
@@ -500,9 +500,9 @@ class ProfilePage(Page):
         self.changes = {}
         info, p = self.info, self.info["profiles"][self.index]
         self.lay.addWidget(text_label(
-            "Diese Einstellungen liegen in der Maus und gelten an jedem Rechner. Vor der ersten Änderung "
-            "wird der Speicher automatisch gesichert.", "hint"))  # fmt: skip
-        box, lay = section("Profil")
+            tr("Diese Einstellungen liegen in der Maus und gelten an jedem Rechner. Vor der ersten Änderung "
+            "wird der Speicher automatisch gesichert."), "hint"))  # fmt: skip
+        box, lay = section(tr("Profil"))
         row = QHBoxLayout()
         self.profile_buttons: list[QPushButton] = []
         for q in info["profiles"]:
@@ -518,25 +518,25 @@ class ProfilePage(Page):
         form = QFormLayout()
         name = QLineEdit(p["name"])
         name.setMaxLength(23)
-        name.setPlaceholderText(f"Profil {self.index + 1}")
+        name.setPlaceholderText(tr("Profil {}", self.index + 1))
         name.textEdited.connect(lambda t: self._change("name", t))
         form.addRow("Name", name)
-        on = QCheckBox("Per Profiltaste erreichbar")
+        on = QCheckBox(tr("Per Profiltaste erreichbar"))
         on.setChecked(p["enabled"])
         on.toggled.connect(lambda v: self._change("enabled", v))
-        form.addRow("Aktiviert", on)
+        form.addRow(tr("Aktiviert"), on)
         if info["rate_editable"]:
             rate = NoWheelCombo()
             for hz in (125, 250, 500, 1000):
                 rate.addItem(f"{hz} Hz", hz)
             rate.setCurrentIndex(rate.findData(p["report_rate"]))
             rate.currentIndexChanged.connect(lambda _i: self._change("report_rate", rate.currentData()))
-            form.addRow("Abtastrate", rate)
+            form.addRow(tr("Abtastrate"), rate)
         lay.addLayout(form)
         self.lay.addWidget(box)
 
-        box, lay = section("DPI-Stufen")
-        lay.addWidget(text_label("Zwischen diesen Stufen schalten die DPI-Tasten um. 0 = Stufe unbenutzt.", "hint"))
+        box, lay = section(tr("DPI-Stufen"))
+        lay.addWidget(text_label(tr("Zwischen diesen Stufen schalten die DPI-Tasten um. 0 = Stufe unbenutzt."), "hint"))
         row = QHBoxLayout()
         dpis = list(p["dpi"])
         limits = next((c for c in self.dev["controls"] if c["id"] == "dpi"), {"max": 25600, "step": 50})
@@ -545,7 +545,7 @@ class ProfilePage(Page):
             spin.setRange(0, limits["max"])
             spin.setSingleStep(max(limits["step"], 50))
             spin.setValue(dpis[i])
-            spin.setAccessibleName(f"DPI-Stufe {i + 1}")
+            spin.setAccessibleName(tr("DPI-Stufe {}", i + 1))
 
             def set_dpi(v: int, i: int = i) -> None:
                 dpis[i] = v
@@ -555,16 +555,16 @@ class ProfilePage(Page):
             row.addWidget(spin)
         lay.addLayout(row)
         form = QFormLayout()
-        for key, label in (("default_dpi", "Startstufe"), ("shift_dpi", "DPI-Shift-Stufe")):
+        for key, label in (("default_dpi", tr("Startstufe")), ("shift_dpi", tr("DPI-Shift-Stufe"))):
             combo = NoWheelCombo()
-            combo.addItems([f"Stufe {i + 1}" for i in range(5)])
+            combo.addItems([tr("Stufe {}", i + 1) for i in range(5)])
             combo.setCurrentIndex(p[key] if p[key] < 5 else 0)
             combo.currentIndexChanged.connect(lambda i, k=key: self._change(k, i))
             form.addRow(label, combo)
         lay.addLayout(form)
         self.lay.addWidget(box)
 
-        for key, title in (("buttons", "Tastenbelegung"), ("gbuttons", "Belegung bei gehaltener G-Shift-Taste")):
+        for key, title in (("buttons", tr("Tastenbelegung")), ("gbuttons", tr("Belegung bei gehaltener G-Shift-Taste"))):
             if not p[key]:
                 continue
             box, lay = section(title)
@@ -572,20 +572,20 @@ class ProfilePage(Page):
             grid.setColumnStretch(1, 1)
             for i, action in enumerate(p[key]):
                 combo = ButtonCombo(action, info)
-                combo.setAccessibleName(f"Taste {i + 1}")
+                combo.setAccessibleName(tr("Taste {}", i + 1))
                 combo.currentIndexChanged.connect(
                     lambda _i, c=combo, k=key, n=i: self._change_in(k, str(n), c.currentData())
                 )
                 rec = KeyRecorder(single=True)
                 rec.recorded.connect(lambda t, c=combo: c.set_action({"type": "key", "combo": t}))
-                grid.addWidget(QLabel(f"Taste {i + 1}"), i, 0)
+                grid.addWidget(QLabel(tr("Taste {}", i + 1)), i, 0)
                 grid.addWidget(combo, i, 1)
                 grid.addWidget(rec, i, 2)
             lay.addLayout(grid)
             self.lay.addWidget(box)
 
         if p.get("leds"):
-            box, lay = section("Beleuchtung")
+            box, lay = section(tr("Beleuchtung"))
             form = QFormLayout()
             for i, eff in enumerate(p["leds"]):
                 known = any(x["value"] == eff["effect"] for x in info["effects"])
@@ -596,30 +596,30 @@ class ProfilePage(Page):
             self.lay.addWidget(box)
 
         row = QHBoxLayout()
-        self.save = QPushButton("In der Maus speichern")
+        self.save = QPushButton(tr("In der Maus speichern"))
         self.save.setObjectName("primary")
         self.save.setEnabled(False)
         self.save.clicked.connect(self._save)
         row.addWidget(self.save)
-        use = QPushButton("Dieses Profil benutzen")
+        use = QPushButton(tr("Dieses Profil benutzen"))
         use.setEnabled(p["enabled"] and self.index != info["active"])
         use.clicked.connect(
             lambda: self.api.call("onboard_activate", lambda r: self._load(r, True), dev_id=self.id, index=self.index)
         )
         row.addWidget(use)
         row.addStretch()
-        backup = QPushButton("Jetzt sichern")
+        backup = QPushButton(tr("Jetzt sichern"))
         backup.clicked.connect(lambda: self.api.call("onboard_backup", self._backed_up, dev_id=self.id))
         row.addWidget(backup)
         self.backups = NoWheelCombo()
-        self.backups.addItems(info["backups"] or ["Keine Sicherung"])
-        self.restore = QPushButton("Zurückspielen")
+        self.backups.addItems(info["backups"] or [tr("Keine Sicherung")])
+        self.restore = QPushButton(tr("Zurückspielen"))
         self.restore.setEnabled(bool(info["backups"]))
         self.restore.clicked.connect(self._restore)
         self.lay.addLayout(row)
         row2 = QHBoxLayout()
         row2.addStretch()
-        row2.addWidget(QLabel("Sicherung"))
+        row2.addWidget(QLabel(tr("Sicherung")))
         row2.addWidget(self.backups)
         row2.addWidget(self.restore)
         self.lay.addLayout(row2)
@@ -627,7 +627,7 @@ class ProfilePage(Page):
 
     def _select(self, i: int) -> None:
         if self.changes and QMessageBox.question(
-            self, "Änderungen verwerfen?", "Die Änderungen an diesem Profil sind noch nicht in der Maus gespeichert. Verwerfen?"
+            self, tr("Änderungen verwerfen?"), tr("Die Änderungen an diesem Profil sind noch nicht in der Maus gespeichert. Verwerfen?")
         ) != QMessageBox.StandardButton.Yes:  # fmt: skip
             self._build_buttons_only()
             return
@@ -641,11 +641,11 @@ class ProfilePage(Page):
 
     def _save(self) -> None:
         self.save.setEnabled(False)
-        self.save.setText("Wird gespeichert …")
+        self.save.setText(tr("Wird gespeichert …"))
 
         def fail(msg: str) -> None:
             self.save.setEnabled(True)
-            self.save.setText("In der Maus speichern")
+            self.save.setText(tr("In der Maus speichern"))
             self.api.failed.emit(msg)
 
         self.api.call("onboard_write", lambda r: self._load(r, True), fail,
@@ -660,24 +660,24 @@ class ProfilePage(Page):
 
     def _restore(self) -> None:
         name = self.backups.currentText()
-        if QMessageBox.question(self, "Sicherung zurückspielen?",
-                                f"Alle Profile in der Maus werden durch die Sicherung {name} ersetzt.") == QMessageBox.StandardButton.Yes:  # fmt: skip
+        if QMessageBox.question(self, tr("Sicherung zurückspielen?"),
+                                tr("Alle Profile in der Maus werden durch die Sicherung {} ersetzt.", name)) == QMessageBox.StandardButton.Yes:  # fmt: skip
             self.api.call("onboard_restore", self._load, dev_id=self.id, name=name)
 
 
 class DisplayPage(Page):
     def __init__(self, api: Api, dev: dict):
         super().__init__(api, dev)
-        box, lay = section("Vorschau")
+        box, lay = section(tr("Vorschau"))
         self.preview = QLabel()
         self.preview.setFixedSize(320, 240)
         lay.addWidget(self.preview, alignment=Qt.AlignmentFlag.AlignHCenter)
         lay.addWidget(text_label(
-            "Menü-Taste: Seiten und Einstellungen · Zahnrad: Tastenfarbe und Helligkeit · Links/Rechts: Seite wechseln · "
+            tr("Menü-Taste: Seiten und Einstellungen · Zahnrad: Tastenfarbe und Helligkeit · Links/Rechts: Seite wechseln · "
             "Hoch/Runter und OK: bedienen die gezeigte Seite (Listen rollen, Titel wechseln, Zeit stellen, schalten) · "
-            "Die Displayhelligkeit steht unter dem Zahnrad.", "hint"))  # fmt: skip
+            "Die Displayhelligkeit steht unter dem Zahnrad."), "hint"))  # fmt: skip
         self.lay.addWidget(box)
-        self.form_box, self.form = section("Seiten")
+        self.form_box, self.form = section(tr("Seiten"))
         self.lay.addWidget(self.form_box)
         self.lay.addStretch()
         self.timer = QTimer(self, interval=1000)
@@ -708,7 +708,7 @@ class DisplayPage(Page):
             boxes[p["value"]] = b = QCheckBox(p["label"])
             b.setChecked(p["value"] in c["pages"])
             b.setToolTip(PAGE_TIPS.get(p["value"], ""))
-            show = QPushButton("Anzeigen")
+            show = QPushButton(tr("Anzeigen"))
             show.setEnabled(b.isChecked())
             show.clicked.connect(lambda _c, v=p["value"]: self._send(page=v))
 
@@ -722,8 +722,8 @@ class DisplayPage(Page):
 
             b.toggled.connect(toggled)
             row.addWidget(b, 1)
-            if p["value"] in ("servers", "command", "homeassistant", "proxmox", "mumble"):
-                setup = QPushButton("Einrichten …")
+            if p["value"] in ("servers", "command", "homeassistant", "proxmox", "teamspeak", "teamspeak6", "mumble"):
+                setup = QPushButton(tr("Einrichten …"))
                 setup.clicked.connect(lambda _c, v=p["value"]: self._go_to(v))
                 row.addWidget(setup)
             row.addWidget(show)
@@ -736,7 +736,7 @@ class DisplayPage(Page):
             theme.addItem(t["label"], t["value"])
         theme.setCurrentIndex(theme.findData(c["theme"]))
         theme.currentIndexChanged.connect(lambda _i: self._send(theme=theme.currentData()))
-        form.addRow("Design", theme)
+        form.addRow(tr("Design"), theme)
         blue, shown = NoWheelSlider(Qt.Orientation.Horizontal), QLabel(f"{c['blue']} %")
         blue.setRange(0, 100)
         blue.setValue(c["blue"])
@@ -748,44 +748,44 @@ class DisplayPage(Page):
         row = QHBoxLayout()
         row.addWidget(blue, 1)
         row.addWidget(shown)
-        form.addRow("Blauanteil", row)
-        form.addRow("", text_label("Alte Displays bekommen oft einen Blaustich. Zieh nach links, bis Weiß wieder weiß aussieht. "
-                                   "Die Vorschau oben zeigt die Korrektur nicht.", "hint"))  # fmt: skip
-        form.addRow("Akzentfarbe", accent)
-        pick = QPushButton(c["image"].rsplit("/", 1)[-1] or "Bild wählen …")
+        form.addRow(tr("Blauanteil"), row)
+        form.addRow("", text_label(tr("Alte Displays bekommen oft einen Blaustich. Zieh nach links, bis Weiß wieder weiß aussieht. "
+                                   "Die Vorschau oben zeigt die Korrektur nicht."), "hint"))  # fmt: skip
+        form.addRow(tr("Akzentfarbe"), accent)
+        pick = QPushButton(c["image"].rsplit("/", 1)[-1] or tr("Bild wählen …"))
 
         def choose() -> None:
-            path, _ = QFileDialog.getOpenFileName(self, "Bild wählen", "", "Bilder (*.png *.jpg *.jpeg *.bmp *.webp *.gif)")
+            path, _ = QFileDialog.getOpenFileName(self, tr("Bild wählen"), "", tr("Bilder (*.png *.jpg *.jpeg *.bmp *.webp *.gif)"))
             if path:
                 pick.setText(path.rsplit("/", 1)[-1])
                 self._send(image=path)
 
         pick.clicked.connect(choose)
-        form.addRow("Bild", pick)
+        form.addRow(tr("Bild"), pick)
         self.form.addLayout(form)
 
-        box, lay = section("Server")
-        lay.addWidget(text_label("Je Zeile ein Name und eine Adresse. Mit Port wird die Verbindung geprüft, ohne Port gepingt. "
-                                 "Geprüft wird alle 10 Sekunden, solange die Seite zu sehen ist.", "hint"))  # fmt: skip
+        box, lay = section(tr("Server"))
+        lay.addWidget(text_label(tr("Je Zeile ein Name und eine Adresse. Mit Port wird die Verbindung geprüft, ohne Port gepingt. "
+                                 "Geprüft wird alle 10 Sekunden, solange die Seite zu sehen ist."), "hint"))  # fmt: skip
         servers = QPlainTextEdit(c["servers"])
-        servers.setPlaceholderText("NAS 192.168.1.10\nWebserver server.local:443")
+        servers.setPlaceholderText(tr("NAS 192.168.1.10\nWebserver server.local:443"))
         servers.setFixedHeight(96)
         lay.addWidget(servers)
         self._save_button(lay, lambda: self._send(servers=servers.toPlainText(), **self._with_page(boxes, "servers")))
         self.lay.insertWidget(self.lay.count() - 1, box)
         self.setup: dict[str, tuple[QWidget, QWidget]] = {"servers": (box, servers)}
 
-        box, lay = section("Eigene Anzeige")
-        lay.addWidget(text_label("Zeigt die Ausgabe eines Befehls oder Skripts. Je kürzer der Text, desto größer die Schrift.", "hint"))
+        box, lay = section(tr("Eigene Anzeige"))
+        lay.addWidget(text_label(tr("Zeigt die Ausgabe eines Befehls oder Skripts. Je kürzer der Text, desto größer die Schrift."), "hint"))
         command = QLineEdit(c["command"])
-        command.setPlaceholderText("z. B. uptime -p")
+        command.setPlaceholderText(tr("z. B. uptime -p"))
         every = NoWheelSpin()
         every.setRange(1, 3600)
         every.setSuffix(" s")
         every.setValue(c["command_every"])
         rows = QFormLayout()
-        rows.addRow("Befehl", command)
-        rows.addRow("Neu laden alle", every)
+        rows.addRow(tr("Befehl"), command)
+        rows.addRow(tr("Neu laden alle"), every)
         lay.addLayout(rows)
         self._save_button(lay, lambda: self._send(command=command.text().strip(), command_every=every.value(),
                                                   **self._with_page(boxes, "command")))  # fmt: skip
@@ -793,16 +793,17 @@ class DisplayPage(Page):
         self.setup["command"] = (box, command)
         self._home_assistant(c, boxes)
         self._proxmox(c, boxes)
+        self._teamspeak(c)
         self._mumble()
 
     def _home_assistant(self, c: dict, boxes: dict[str, QCheckBox]) -> None:
         box, lay = section("Home Assistant")
         lay.addWidget(text_label(
-            "1. Verbinden. Das Token gibt es in Home Assistant in deinem Profil unter Sicherheit, „Langlebige Zugriffstoken“.", "hint"))  # fmt: skip
+            tr("1. Verbinden. Das Token gibt es in Home Assistant in deinem Profil unter Sicherheit, „Langlebige Zugriffstoken“."), "hint"))  # fmt: skip
         url, token = QLineEdit(c["ha_url"]), self._secret("ha_token" in c["saved"])
         url.setPlaceholderText("http://homeassistant.local:8123")
         rows = QFormLayout()
-        rows.addRow("Adresse", url)
+        rows.addRow(tr("Adresse"), url)
         rows.addRow("Token", token)
         lay.addLayout(rows)
         status = text_label("", "hint")
@@ -823,9 +824,9 @@ class DisplayPage(Page):
                 gone = [e for _n, e in entities.entries if e not in entities.known]
                 entities.choose([*dialog.chosen(), *gone])
 
-        self._online_buttons(lay, lambda: save(names), status, "Verbinden")
+        self._online_buttons(lay, lambda: save(names), status, tr("Verbinden"))
         lay.addWidget(text_label(
-            "2. Auswählen, was auf dem Display steht. Dort wählst du mit Hoch/Runter und schaltest mit OK. Änderungen gelten sofort.",
+            tr("2. Auswählen, was auf dem Display steht. Dort wählst du mit Hoch/Runter und schaltest mit OK. Änderungen gelten sofort."),
             "hint"))  # fmt: skip
         lay.addWidget(entities)
         entities.add.clicked.connect(lambda _c: save(lambda: self.api.call("ha_list", choose, status.setText)))
@@ -839,13 +840,13 @@ class DisplayPage(Page):
     def _proxmox(self, c: dict, boxes: dict[str, QCheckBox]) -> None:
         box, lay = section("Proxmox")
         lay.addWidget(text_label(
-            "Zeigt Knoten, volle Speicher, VMs und Container. GearTux liest nur, die Rolle PVEAuditor genügt: in Proxmox unter "
-            "Rechenzentrum, Rechte, API-Token ein Token anlegen und ihm unter Rechte auf dem Pfad / die Rolle geben.", "hint"))  # fmt: skip
+            tr("Zeigt Knoten, volle Speicher, VMs und Container. GearTux liest nur, die Rolle PVEAuditor genügt: in Proxmox unter "
+            "Rechenzentrum, Rechte, API-Token ein Token anlegen und ihm unter Rechte auf dem Pfad / die Rolle geben."), "hint"))  # fmt: skip
         url, ident, token = QLineEdit(c["pve_url"]), QLineEdit(c["pve_token_id"]), self._secret("pve_token" in c["saved"])
         url.setPlaceholderText("https://192.168.1.20:8006")
         ident.setPlaceholderText("root@pam!geartux")
         rows = QFormLayout()
-        rows.addRow("Adresse", url)
+        rows.addRow(tr("Adresse"), url)
         rows.addRow("Token-ID", ident)
         rows.addRow("Secret", token)
         lay.addLayout(rows)
@@ -855,22 +856,37 @@ class DisplayPage(Page):
             self._save_online("proxmox", "pve", boxes, status, token, then, pve_url=url.text(), pve_token_id=ident.text(),
                               pve_token=token.text())  # fmt: skip
 
-        self._online_buttons(lay, save, status, "Verbinden")
+        self._online_buttons(lay, save, status, tr("Verbinden"))
         self.lay.insertWidget(self.lay.count() - 1, box)
         self.setup["proxmox"] = (box, url)
+
+    def _teamspeak(self, c: dict) -> None:
+        box, lay = section("TeamSpeak")
+        lay.addWidget(text_label(tr("Meldungen oben auf dem Display, egal welche Seite gerade zu sehen ist. Sie kommen, solange die Seite "
+                                    "TeamSpeak 3 oder 6 oben eingeschaltet ist."), "hint"))  # fmt: skip
+        for key, label in (("ts_moves", tr("Wenn jemand deinen Raum betritt oder verlässt")), ("ts_chat", tr("Bei Chatnachrichten"))):
+            b = QCheckBox(label)
+            b.setChecked(c[key])
+            b.toggled.connect(lambda on, key=key: self._send(**{key: on}))
+            lay.addWidget(b)
+        lay.addWidget(text_label(tr("Auch private Nachrichten erscheinen für alle lesbar auf dem Display."), "hint"))
+        for page in ("teamspeak", "teamspeak6"):
+            lay.addWidget(text_label(PAGE_TIPS[page], "hint"))
+        self.lay.insertWidget(self.lay.count() - 1, box)
+        self.setup["teamspeak"] = self.setup["teamspeak6"] = (box, box)
 
     def _mumble(self) -> None:
         box, lay = section("Mumble")
         lay.addWidget(text_label(
-            "Für alle Räume und Leute braucht Mumble (ab 1.4) die Erweiterung „GearTux“. Sie liegt nach dem Start von GearTux bereit. "
-            "In Mumble unter Konfiguration, Einstellungen, Plugins einmal aktivieren.", "hint"))  # fmt: skip
+            tr("Für alle Räume und Leute braucht Mumble (ab 1.4) die Erweiterung „GearTux“. Sie liegt nach dem Start von GearTux bereit. "
+            "In Mumble unter Konfiguration, Einstellungen, Plugins einmal aktivieren."), "hint"))  # fmt: skip
         status = text_label("", "hint")
 
         def check() -> None:
-            status.setText("Wird geprüft …")
+            status.setText(tr("Wird geprüft …"))
             self.api.call("online_check", lambda r: status.setText(r["text"]), status.setText, page="mumble")
 
-        self._online_buttons(lay, check, status, "Prüfen")
+        self._online_buttons(lay, check, status, tr("Prüfen"))
         self.lay.insertWidget(self.lay.count() - 1, box)
         self.setup["mumble"] = (box, box)
 
@@ -878,7 +894,7 @@ class DisplayPage(Page):
     def _secret(saved: bool) -> QLineEdit:
         w = QLineEdit()
         w.setEchoMode(QLineEdit.EchoMode.Password)
-        w.setPlaceholderText("gespeichert, leer lassen zum Behalten" if saved else "")
+        w.setPlaceholderText(tr("gespeichert, leer lassen zum Behalten") if saved else "")
         return w
 
     @staticmethod
@@ -899,19 +915,19 @@ class DisplayPage(Page):
                 if self._trust(cert):
                     self.api.call("lcd_config", lambda _r: check(), status.setText, changes={f"{prefix}_cert": cert})
                 else:
-                    status.setText("Zertifikat nicht bestätigt, es wurde nichts übertragen.")
+                    status.setText(tr("Zertifikat nicht bestätigt, es wurde nichts übertragen."))
                 return
             status.setText(r["text"])
             if then:
                 then()
 
         def check() -> None:
-            status.setText("Verbindung wird geprüft …")
+            status.setText(tr("Verbindung wird geprüft …"))
             self.api.call("online_check", checked, status.setText, page=page)
 
         def saved(c: dict) -> None:
             token.clear()
-            token.setPlaceholderText("gespeichert, leer lassen zum Behalten" if f"{prefix}_token" in c["saved"] else "")
+            token.setPlaceholderText(tr("gespeichert, leer lassen zum Behalten") if f"{prefix}_token" in c["saved"] else "")
             self._refresh()
             check()
 
@@ -919,11 +935,9 @@ class DisplayPage(Page):
 
     def _trust(self, cert: str) -> bool:
         shown = ":".join(cert[i : i + 2] for i in range(0, 64, 2))
-        text = ("Der Server hat ein selbst ausgestelltes Zertifikat. Das ist bei Proxmox üblich.\n\n"
-                "Stimmt dieser SHA-256-Fingerabdruck mit dem auf dem Server überein? In Proxmox steht er beim Knoten unter "
-                f"System, Zertifikate.\n\n{shown}")  # fmt: skip
+        text = (tr("Der Server hat ein selbst ausgestelltes Zertifikat. Das ist bei Proxmox üblich.\n\nStimmt dieser SHA-256-Fingerabdruck mit dem auf dem Server überein? In Proxmox steht er beim Knoten unter System, Zertifikate.\n\n{}", shown))  # fmt: skip
         yes = QMessageBox.StandardButton.Yes
-        return QMessageBox.question(self, "Zertifikat bestätigen", text, yes | QMessageBox.StandardButton.No) == yes
+        return QMessageBox.question(self, tr("Zertifikat bestätigen"), text, yes | QMessageBox.StandardButton.No) == yes
 
     def _go_to(self, page: str) -> None:
         box, field = self.setup[page]
@@ -932,7 +946,7 @@ class DisplayPage(Page):
 
     @staticmethod
     def _save_button(lay: QVBoxLayout, save: Callable[[], None]) -> None:
-        b = QPushButton("Speichern und anzeigen")
+        b = QPushButton(tr("Speichern und anzeigen"))
         b.clicked.connect(lambda _c: save())
         lay.addWidget(b, alignment=Qt.AlignmentFlag.AlignLeft)
 
@@ -945,12 +959,12 @@ class DisplayPage(Page):
 
 
 DOMAINS = {
-    "Lichter": ("light",),
-    "Schalter und Steckdosen": ("switch", "input_boolean"),
-    "Sensoren": ("sensor", "binary_sensor"),
-    "Rollläden und Tore": ("cover",),
-    "Heizung und Klima": ("climate", "fan", "humidifier", "water_heater"),
-    "Szenen, Skripte, Taster": ("scene", "script", "button", "input_button", "automation"),
+    tr("Lichter"): ("light",),
+    tr("Schalter und Steckdosen"): ("switch", "input_boolean"),
+    tr("Sensoren"): ("sensor", "binary_sensor"),
+    tr("Rollläden und Tore"): ("cover",),
+    tr("Heizung und Klima"): ("climate", "fan", "humidifier", "water_heater"),
+    tr("Szenen, Skripte, Taster"): ("scene", "script", "button", "input_button", "automation"),
 }
 
 
@@ -979,17 +993,17 @@ class EntityDialog(QDialog):
 
     def __init__(self, parent: QWidget, found: list[dict], chosen: set[str]):
         super().__init__(parent)
-        self.setWindowTitle("Entitäten auswählen")
+        self.setWindowTitle(tr("Entitäten auswählen"))
         self.resize(640, 620)
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
         row = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Suchen nach Name oder Entität")
+        self.search.setPlaceholderText(tr("Suchen nach Name oder Entität"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         self.kind = QComboBox()
-        self.kind.addItems(["Alles", "Ausgewählte", *DOMAINS, "Sonstiges"])
+        self.kind.addItems([tr("Alles"), tr("Ausgewählte"), *DOMAINS, tr("Sonstiges")])
         self.kind.currentTextChanged.connect(self._filter)
         row.addWidget(self.search, 1)
         row.addWidget(self.kind)
@@ -1007,9 +1021,9 @@ class EntityDialog(QDialog):
         row = QHBoxLayout()
         self.count = text_label("", "hint")
         row.addWidget(self.count, 1)
-        cancel = QPushButton("Abbrechen")
+        cancel = QPushButton(tr("Abbrechen"))
         cancel.clicked.connect(self.reject)
-        self.ok = QPushButton("Übernehmen")
+        self.ok = QPushButton(tr("Übernehmen"))
         self.ok.setObjectName("primary")
         self.ok.clicked.connect(self.accept)
         for b in (cancel, self.ok):
@@ -1022,18 +1036,18 @@ class EntityDialog(QDialog):
     def _counted(self, *_a: object) -> None:
         n = len(self.chosen())
         self.ok.setEnabled(n <= MAX_ENTITIES)
-        self.count.setText(f"{n} ausgewählt" if n <= MAX_ENTITIES else f"{n} ausgewählt, höchstens {MAX_ENTITIES} sind möglich")
+        self.count.setText(tr("{} ausgewählt", n) if n <= MAX_ENTITIES else tr("{} ausgewählt, höchstens {} sind möglich", n, MAX_ENTITIES))
 
     def _filter(self, *_a: object) -> None:
         words, kind = self.search.text().casefold().split(), self.kind.currentText()
         for item in self.items:
             domain = item.data(Qt.ItemDataRole.UserRole).split(".")[0]
-            if kind == "Ausgewählte":
+            if kind == tr("Ausgewählte"):
                 fits = item.checkState() == Qt.CheckState.Checked
-            elif kind == "Sonstiges":
+            elif kind == tr("Sonstiges"):
                 fits = not any(domain in d for d in DOMAINS.values())
             else:
-                fits = kind == "Alles" or domain in DOMAINS[kind]
+                fits = kind == tr("Alles") or domain in DOMAINS[kind]
             item.setHidden(not fits or not all(w in item.text().casefold() for w in words))
 
     def chosen(self) -> list[str]:
@@ -1058,12 +1072,12 @@ class EntityList(QWidget):
         self.list.itemDoubleClicked.connect(lambda _i: self._rename())
         lay.addWidget(self.list)
         row = QHBoxLayout()
-        self.add = QPushButton("Hinzufügen …")
+        self.add = QPushButton(tr("Hinzufügen …"))
         self.add.setObjectName("primary")
         row.addWidget(self.add)
         self.buttons: dict[str, QPushButton] = {}
-        for label, run in (("Umbenennen …", self._rename), ("Nach oben", lambda: self._move(-1)),
-                           ("Nach unten", lambda: self._move(1)), ("Entfernen", self._remove)):  # fmt: skip
+        for label, run in ((tr("Umbenennen …"), self._rename), (tr("Nach oben"), lambda: self._move(-1)),
+                           (tr("Nach unten"), lambda: self._move(1)), (tr("Entfernen"), self._remove)):  # fmt: skip
             self.buttons[label] = b = QPushButton(label)
             b.clicked.connect(lambda _c, run=run: run())
             row.addWidget(b)
@@ -1094,10 +1108,10 @@ class EntityList(QWidget):
         self.list.clear()
         for name, entity in self.entries:
             e = self.known.get(entity, {})
-            missing = "gibt es nicht" if self.known else ""
+            missing = tr("gibt es nicht") if self.known else ""
             self.list.addItem(f"{name or e.get('name') or entity}   {e.get('text', missing)}".rstrip() + f"\n{entity}")
         if not self.entries:
-            item = QListWidgetItem("Noch nichts ausgewählt")
+            item = QListWidgetItem(tr("Noch nichts ausgewählt"))
             item.setFlags(Qt.ItemFlag.NoItemFlags)
             self.list.addItem(item)
         self.list.setCurrentRow(min(row, len(self.entries) - 1))
@@ -1106,7 +1120,7 @@ class EntityList(QWidget):
     def _enable(self, *_a: object) -> None:
         row, n = self.list.currentRow(), len(self.entries)
         for label, b in self.buttons.items():
-            b.setEnabled({"Nach oben": 0 < row < n, "Nach unten": 0 <= row < n - 1}.get(label, 0 <= row < n))
+            b.setEnabled({tr("Nach oben"): 0 < row < n, tr("Nach unten"): 0 <= row < n - 1}.get(label, 0 <= row < n))
 
     def _move(self, step: int) -> None:
         row = self.list.currentRow()
@@ -1123,7 +1137,7 @@ class EntityList(QWidget):
         if not 0 <= row < len(self.entries):
             return
         name, entity = self.entries[row]
-        text, ok = QInputDialog.getText(self, "Umbenennen", "Name auf dem Display (leer: Name aus Home Assistant)", text=name)
+        text, ok = QInputDialog.getText(self, tr("Umbenennen"), tr("Name auf dem Display (leer: Name aus Home Assistant)"), text=name)
         if ok:
             self.entries[row] = (" ".join(text.split()), entity)
             self._done(row)
@@ -1135,8 +1149,8 @@ G19_LAYOUT = {
     "SETTINGS": (1, 4), "BACK": (2, 4), "MENU": (3, 4), "UP": (1, 6), "LEFT": (2, 5), "OK": (2, 6),
     "RIGHT": (2, 7), "DOWN": (3, 6),
 }  # fmt: skip
-KEY_NAMES = {**{f"B{i}": f"Taste {i}" for i in range(1, 64)}, "LOCK": "Sperre", "ROLL": "Rollen", "SETTINGS": "Zahnrad", "BACK": "Zurück", "MENU": "Menü", "UP": "▲", "DOWN": "▼", "LEFT": "◀",
-             "RIGHT": "▶", "LIGHT": "Licht"}  # fmt: skip
+KEY_NAMES = {**{f"B{i}": tr("Taste {}", i) for i in range(1, 64)}, "LOCK": tr("Sperre"), "ROLL": tr("Rollen"), "SETTINGS": tr("Zahnrad"), "BACK": tr("Zurück"), "MENU": tr("Menü"), "UP": "▲", "DOWN": "▼", "LEFT": "◀",
+             "RIGHT": "▶", "LIGHT": tr("Licht")}  # fmt: skip
 
 
 class InputArea(QFrame):
@@ -1149,7 +1163,7 @@ class InputArea(QFrame):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self._seen = seen
         lay = QVBoxLayout(self)
-        self.label = text_label("Hier klicken, dann Tasten, Maustasten oder das Rad betätigen.")
+        self.label = text_label(tr("Hier klicken, dann Tasten, Maustasten oder das Rad betätigen."))
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         lay.addWidget(self.label)
@@ -1163,20 +1177,20 @@ class InputArea(QFrame):
             self.setFocus()
             number = {1: 1, 2: 2, 4: 3}.get(e.button().value) or e.button().value.bit_length()
             # Qt zählt Links, Rechts, Mitte, Zurück, Vorwärts, dann fortlaufend
-            self.show_input("mouse", number, {1: "Linksklick", 2: "Rechtsklick", 3: "Mittelklick", 4: "Zurück", 5: "Vorwärts"}.get(number, f"Maustaste {number}"))
+            self.show_input("mouse", number, {1: tr("Linksklick"), 2: tr("Rechtsklick"), 3: tr("Mittelklick"), 4: tr("Zurück"), 5: tr("Vorwärts")}.get(number, tr("Maustaste {}", number)))
             return True
         if t == QEvent.Type.KeyPress and isinstance(e, QKeyEvent):
             name = keys.BY_CODE.get(e.nativeScanCode() - 8)
             if name and not e.isAutoRepeat():
                 shown = keys.KEYS[keys.swap(name, KeyRecorder.layout_name)][2]
-                self.show_input("key", name, f"Taste {shown}")
+                self.show_input("key", name, tr("Taste: {}", shown))
             return True
         if t == QEvent.Type.Wheel:
             d = e.angleDelta()  # type: ignore[attr-defined]
             if d.x():
-                self.show_input("tilt", 1 if d.x() > 0 else 2, "Rad gekippt")
+                self.show_input("tilt", 1 if d.x() > 0 else 2, tr("Rad gekippt"))
             else:
-                self.show_input("wheel", 0, f"Mausrad {'hoch' if d.y() > 0 else 'runter'}")
+                self.show_input("wheel", 0, tr("Mausrad {}", tr('hoch') if d.y() > 0 else tr('runter')))
             return True
         return super().event(e)
 
@@ -1192,40 +1206,49 @@ class TestPage(Page):
         self.expected: list[tuple[QLabel, str, Any]] = []
         self.done: set[Any] = set()
         if any(c["kind"] in ("color", "effect") for c in dev["controls"]):
-            box, lay = section("LED-Test")
+            box, lay = section(tr("LED-Test"))
             row = QHBoxLayout()
-            self.led_button = QPushButton("LEDs durchschalten")
+            self.led_button = QPushButton(tr("LEDs durchschalten"))
             self.led_button.setObjectName("primary")
             self.led_button.clicked.connect(self._led)
             self.swatch = QLabel()
             self.swatch.setFixedSize(28, 28)
-            self.led_text = QLabel("Rot, Grün, Blau, Weiß, Aus. Danach gilt wieder deine Einstellung.")
+            self.led_text = QLabel(tr("Rot, Grün, Blau, Weiß, Aus. Danach gilt wieder deine Einstellung."))
             row.addWidget(self.led_button)
             row.addWidget(self.swatch)
             row.addWidget(self.led_text, 1)
             lay.addLayout(row)
             self.lay.addWidget(box)
         if dev["lcd"]:
-            box, lay = section("Displayhelligkeit")
+            box, lay = section(tr("Displayhelligkeit"))
             row = QHBoxLayout()
-            self.lcd_button = QPushButton("Helligkeit testen")
+            self.lcd_button = QPushButton(tr("Helligkeit testen"))
             self.lcd_button.clicked.connect(self._lcd)
-            self.lcd_text = text_label("Wechselt 18 Sekunden lang zwischen A (100) und B (255). Achte darauf, ob es beim Wechsel heller oder dunkler wird.", "hint")
+            self.lcd_text = text_label(tr("Wechselt 18 Sekunden lang zwischen A (100) und B (255). Achte darauf, ob es beim Wechsel heller oder dunkler wird."), "hint")
             row.addWidget(self.lcd_button)
             row.addWidget(self.lcd_text, 1)
             lay.addLayout(row)
             self.lay.addWidget(box)
-            box, lay = section("Displaytasten zählen")
+            box, lay = section(tr("Logitech-Logo"))
             row = QHBoxLayout()
-            self.count_button = QPushButton("Zähltest starten")
+            self.logo_button = QPushButton(tr("Display neu starten"))
+            self.logo_button.clicked.connect(self._logo)
+            self.logo_text = text_label(tr("GearTux lässt das Display 12 Sekunden los. Achte darauf, ob das Logitech-Logo erscheint oder das letzte Bild stehen bleibt."), "hint")
+            row.addWidget(self.logo_button)
+            row.addWidget(self.logo_text, 1)
+            lay.addLayout(row)
+            self.lay.addWidget(box)
+            box, lay = section(tr("Displaytasten zählen"))
+            row = QHBoxLayout()
+            self.count_button = QPushButton(tr("Zähltest starten"))
             self.count_button.clicked.connect(self._count_keys)
-            self.count_text = text_label("Gehen Tastendrücke verloren? Drücke zweimal je 20-mal OK neben dem Display, mit einer kurzen Pause dazwischen.", "hint")
+            self.count_text = text_label(tr("Gehen Tastendrücke verloren? Drücke zweimal je 20-mal OK neben dem Display, mit einer kurzen Pause dazwischen."), "hint")
             row.addWidget(self.count_button)
             row.addWidget(self.count_text, 1)
             lay.addLayout(row)
             self.lay.addWidget(box)
         if dev["keys"]:
-            box, lay = section("Tastentest")
+            box, lay = section(tr("Tastentest"))
             self.count = text_label("", "hint")
             lay.addWidget(self.count)
             grid = QGridLayout()
@@ -1241,7 +1264,7 @@ class TestPage(Page):
             if dev["lcd"]:
                 grid.setColumnMinimumWidth(3, 24)
             lay.addLayout(grid)
-            reset = QPushButton("Von vorn")
+            reset = QPushButton(tr("Von vorn"))
             reset.clicked.connect(self._reset)
             lay.addWidget(reset, alignment=Qt.AlignmentFlag.AlignLeft)
             self.lay.addWidget(box)
@@ -1254,9 +1277,9 @@ class TestPage(Page):
             self._wheel()
             self.lay.addStretch()
             return
-        box, lay = section("Maustasten" if dev["kind"] == "mouse" else "Übrige Tasten")
+        box, lay = section(tr("Maustasten") if dev["kind"] == "mouse" else tr("Übrige Tasten"))
         if dev["onboard"]:
-            lay.addWidget(text_label("Jede Taste wird grün, sobald ihre Belegung ankommt. Nicht prüfbar sind DPI-Shift und G-Shift.", "hint"))
+            lay.addWidget(text_label(tr("Jede Taste wird grün, sobald ihre Belegung ankommt. Nicht prüfbar sind DPI-Shift und G-Shift."), "hint"))
             self.mouse_grid = QGridLayout()
             self.mouse_grid.setSpacing(8)
             lay.addLayout(self.mouse_grid)
@@ -1272,14 +1295,14 @@ class TestPage(Page):
                 self.api.call("onboard_read", self._mouse_buttons, dev_id=self.id)
 
     def _wheel(self) -> None:
-        box, lay = section("Lautstärkerad")
-        lay.addWidget(text_label("Drehe das Rad am Headset langsam nur in eine Richtung, etwa 30 Rasten. Zu sehen ist, was das "
-                                 "Headset selbst meldet, noch bevor das System die Lautstärke ändert.", "hint"))  # fmt: skip
+        box, lay = section(tr("Lautstärkerad"))
+        lay.addWidget(text_label(tr("Drehe das Rad am Headset langsam nur in eine Richtung, etwa 30 Rasten. Zu sehen ist, was das "
+                                 "Headset selbst meldet, noch bevor das System die Lautstärke ändert."), "hint"))  # fmt: skip
         self.wheel_steps: list[bool] = []
         self.wheel_count, self.wheel_trace, self.wheel_result = QLabel(), QLabel(), text_label("", "hint")
         for w in (self.wheel_count, self.wheel_trace, self.wheel_result):
             lay.addWidget(w)
-        reset = QPushButton("Von vorn")
+        reset = QPushButton(tr("Von vorn"))
         reset.clicked.connect(lambda: self._wheel_step(None))
         lay.addWidget(reset, alignment=Qt.AlignmentFlag.AlignLeft)
         self.lay.addWidget(box)
@@ -1290,19 +1313,19 @@ class TestPage(Page):
         s = self.wheel_steps
         ups = sum(s)
         wrong = min(ups, len(s) - ups)
-        self.wheel_count.setText(f"Lauter: {ups}    Leiser: {len(s) - ups}")
+        self.wheel_count.setText(tr("Lauter: {}    Leiser: {}", ups, len(s) - ups))
         self.wheel_trace.setText(" ".join("▲" if x else "▼" for x in s[-30:]) or "–")
         if wrong:
-            text = f"{wrong} von {len(s)} Schritten gehen in die Gegenrichtung. Hast du nur in eine Richtung gedreht, liegt es am Rad im Headset."
+            text = tr("{} von {} Schritten gehen in die Gegenrichtung. Hast du nur in eine Richtung gedreht, liegt es am Rad im Headset.", wrong, len(s))
         elif len(s) >= 30:
-            text = "Das Rad meldet sauber nur eine Richtung. Springt die Lautstärke trotzdem, liegt es am Rechner."
+            text = tr("Das Rad meldet sauber nur eine Richtung. Springt die Lautstärke trotzdem, liegt es am Rechner.")
         else:
-            text = "Noch zu wenig Schritte für ein Ergebnis."
+            text = tr("Noch zu wenig Schritte für ein Ergebnis.")
         self.wheel_result.setText(text)
 
     def _axes(self) -> None:
-        box, lay = section("Achsen")
-        lay.addWidget(text_label("Bewege die Kappe in alle Richtungen. Zu sehen ist, was bei den Programmen ankommt.", "hint"))
+        box, lay = section(tr("Achsen"))
+        lay.addWidget(text_label(tr("Bewege die Kappe in alle Richtungen. Zu sehen ist, was bei den Programmen ankommt."), "hint"))
         grid = QGridLayout()
         grid.setColumnStretch(1, 1)
         self.axes = []
@@ -1326,7 +1349,7 @@ class TestPage(Page):
         clear(self.mouse_grid)
         self.expected = []
         for i, a in enumerate(info["profiles"][info["active"]]["buttons"]):
-            w = QLabel(f"Taste {i + 1}\n{a['label']}")
+            w = QLabel(tr("Taste {}\n{}", i + 1, a['label']))
             w.setAlignment(Qt.AlignmentFlag.AlignCenter)
             w.setObjectName("tile")
             w.setMinimumHeight(48)
@@ -1345,6 +1368,11 @@ class TestPage(Page):
         for w, k, v in self.expected:
             if k == kind and v in (None, value):
                 mark(w, "ok")
+
+    def _logo(self) -> None:
+        self.logo_button.setEnabled(False)
+        QTimer.singleShot(15000, self.logo_button, lambda: self.logo_button.setEnabled(True))
+        self.api.call("lcd_logo_test", None, self.logo_text.setText)
 
     def _count_keys(self) -> None:
         self.count_button.setEnabled(False)
@@ -1382,13 +1410,13 @@ class TestPage(Page):
     def _count(self) -> None:
         n, total = len(self.done), len(self.tiles)
         rest = [KEY_NAMES.get(k, k) for k in self.tiles if k not in self.done]
-        text = f"{n} von {total} Tasten erkannt."
+        text = tr("{} von {} Tasten erkannt.", n, total)
         if not rest:
-            text += " Alles in Ordnung."
+            text += tr(" Alles in Ordnung.")
         elif len(rest) <= 6:
-            text += f" Fehlt noch: {', '.join(rest)}."
+            text += tr(" Fehlt noch: {}.", ', '.join(rest))
         else:
-            text += " Drücke jede Taste einmal. Belegungen werden dabei nicht ausgelöst."
+            text += tr(" Drücke jede Taste einmal. Belegungen werden dabei nicht ausgelöst.")
         self.count.setText(text)
 
     def on_event(self, e: dict) -> None:

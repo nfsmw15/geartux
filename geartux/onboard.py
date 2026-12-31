@@ -12,18 +12,19 @@ import struct
 
 from . import effects, keys
 from .hidpp import CenturionDevice, FeatureDevice, HidppError, NotSupported
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 F = 0x8100
 BUTTONS, GBUTTONS, NAME, LEDS = 32, 96, 160, 208
 
 FUNCTIONS = {
-    0x01: "Rad kippen links", 0x02: "Rad kippen rechts", 0x03: "DPI höher", 0x04: "DPI niedriger",
-    0x05: "DPI durchschalten", 0x06: "Standard-DPI", 0x07: "DPI-Shift (gedrückt)", 0x08: "Profil vor",
-    0x09: "Profil zurück", 0x0A: "Profile durchschalten", 0x0B: "G-Shift (gedrückt)", 0x0C: "Akkustand anzeigen",
-    0x10: "Scrollen runter", 0x11: "Scrollen hoch",
+    0x01: tr("Rad kippen links"), 0x02: tr("Rad kippen rechts"), 0x03: tr("DPI höher"), 0x04: tr("DPI niedriger"),
+    0x05: tr("DPI durchschalten"), 0x06: tr("Standard-DPI"), 0x07: tr("DPI-Shift (gedrückt)"), 0x08: tr("Profil vor"),
+    0x09: tr("Profil zurück"), 0x0A: tr("Profile durchschalten"), 0x0B: tr("G-Shift (gedrückt)"), 0x0C: tr("Akkustand anzeigen"),
+    0x10: tr("Scrollen runter"), 0x11: tr("Scrollen hoch"),
 }  # fmt: skip
-MOUSE = {1: "Linksklick", 2: "Rechtsklick", 3: "Mittelklick", 4: "Zurück", 5: "Vorwärts"}
+MOUSE = {1: tr("Linksklick"), 2: tr("Rechtsklick"), 3: tr("Mittelklick"), 4: tr("Zurück"), 5: tr("Vorwärts")}
 
 
 class FlashError(Exception):
@@ -51,23 +52,23 @@ def valid(sector: bytes) -> bool:
 def decode_button(b: bytes) -> dict:
     kind = b[0] >> 4
     if b[0] == 0xFF or b[:2] == b"\x80\x00":
-        return {"type": "disabled", "label": "Ohne Funktion"}
+        return {"type": "disabled", "label": tr("Ohne Funktion")}
     if b[0] == 0x80:
         code = struct.unpack(">H", b[2:4])[0]
         if b[1] == 1 and code and code & (code - 1) == 0:
             n = code.bit_length()
-            return {"type": "mouse", "button": n, "label": MOUSE.get(n, f"Maustaste {n}")}
+            return {"type": "mouse", "button": n, "label": MOUSE.get(n, tr("Maustaste {}", n))}
         if b[1] == 2 and (b[3] in keys.BY_HID or not b[3]):
             mods = [m for i, m in enumerate(keys.MODIFIERS) if b[2] >> i & 1]
             combo = [*mods, *([keys.BY_HID[b[3]]] if b[3] else [])]
             return {"type": "key", "combo": "+".join(combo), "label": " + ".join(keys.KEYS[k][2] for k in combo)}
         if b[1] == 3:
-            return {"type": "consumer", "code": code, "label": keys.CONSUMER.get(code, f"Medientaste 0x{code:04X}")}
+            return {"type": "consumer", "code": code, "label": keys.CONSUMER.get(code, tr("Medientaste 0x{:04X}", code))}
     if b[0] == 0x90 and b[1] in FUNCTIONS:
         return {"type": "function", "code": b[1], "label": FUNCTIONS[b[1]]}
     if kind == 0:
-        return {"type": "raw", "raw": b.hex(), "label": "Makro im Gerätespeicher"}
-    return {"type": "raw", "raw": b.hex(), "label": f"Unbekannt ({b.hex()})"}
+        return {"type": "raw", "raw": b.hex(), "label": tr("Makro im Gerätespeicher")}
+    return {"type": "raw", "raw": b.hex(), "label": tr("Unbekannt ({})", b.hex())}
 
 
 def encode_button(a: dict) -> bytes:
@@ -77,7 +78,7 @@ def encode_button(a: dict) -> bytes:
     if t == "mouse":
         n = a["button"]
         if not isinstance(n, int) or not 1 <= n <= 16:
-            raise ValueError("Maustaste muss zwischen 1 und 16 liegen")
+            raise ValueError(tr("Maustaste muss zwischen 1 und 16 liegen"))
         return b"\x80\x01" + struct.pack(">H", 1 << n - 1)
     if t == "key":
         mods = usage = 0
@@ -86,23 +87,23 @@ def encode_button(a: dict) -> bytes:
             if k in keys.MODIFIERS:
                 mods |= 1 << keys.MODIFIERS.index(k)
             elif usage:
-                raise ValueError("Der Mausspeicher kann nur eine Taste plus Strg/Umschalt/Alt/Super")
+                raise ValueError(tr("Der Mausspeicher kann nur eine Taste plus Strg/Umschalt/Alt/Super"))
             else:
                 usage = keys.KEYS[k][1]
                 if not usage:
-                    raise ValueError("Medientasten bitte als Medientaste zuweisen")
+                    raise ValueError(tr("Medientasten bitte als Medientaste zuweisen"))
         return bytes([0x80, 2, mods, usage])
     if t == "consumer":
         return b"\x80\x03" + struct.pack(">H", int(a["code"]))
     if t == "function":
         if a["code"] not in FUNCTIONS:
-            raise ValueError("Unbekannte Mausfunktion")
+            raise ValueError(tr("Unbekannte Mausfunktion"))
         return bytes([0x90, a["code"], 0xFF, 0])
     if t == "raw":
         raw = bytes.fromhex(a["raw"])
         if len(raw) == 4:
             return raw
-    raise ValueError(f"Ungültige Tastenbelegung: {a!r}")
+    raise ValueError(tr("Ungültige Tastenbelegung: {!r}", a))
 
 
 class Onboard:
@@ -114,9 +115,9 @@ class Onboard:
         memory, self.format, _macro, self.count, self.rom_count, self.buttons, self.sectors = info[:7]
         self.size = struct.unpack(">H", info[7:9])[0]
         if memory != 1 or self.format not in (1, 2, 3, 5):
-            raise NotSupported(f"Profilformat {memory}/{self.format} wird nicht unterstützt")
+            raise NotSupported(tr("Profilformat {}/{} wird nicht unterstützt", memory, self.format))
         if not 255 <= self.size <= 4096 or not 1 <= self.count <= 16:
-            raise NotSupported("Unplausible Angaben zum Profilspeicher")
+            raise NotSupported(tr("Unplausible Angaben zum Profilspeicher"))
         self.buttons = min(self.buttons, 16)
         self.gshift = info[9] & 3 == 2
         self.has_leds = self.format >= 2 and self.size >= LEDS + 44 + 2 and (dev.has(0x8070) or dev.has(0x8071))
@@ -141,9 +142,9 @@ class Onboard:
 
     def write_sector(self, sector: int, data: bytes) -> None:
         if not 0 <= sector <= self.count or sector >= self.sectors:
-            raise FlashError(f"Sektor {sector} liegt außerhalb des Profilbereichs")
+            raise FlashError(tr("Sektor {} liegt außerhalb des Profilbereichs", sector))
         if len(data) != self.size:
-            raise FlashError("Falsche Sektorgröße")
+            raise FlashError(tr("Falsche Sektorgröße"))
         self._known.clear()
         if self._read_or_none(sector) == data:
             return
@@ -152,7 +153,7 @@ class Onboard:
             if self.read_sector(sector) == data:
                 return
         raise FlashError(
-            f"Prüfung nach dem Schreiben von Sektor {sector} fehlgeschlagen. Bitte die Sicherung zurückspielen."
+            tr("Prüfung nach dem Schreiben von Sektor {} fehlgeschlagen. Bitte die Sicherung zurückspielen.", sector)
         )
 
     def _read_or_none(self, sector: int) -> bytes | None:
@@ -195,7 +196,7 @@ class Onboard:
         if i not in self._known:
             self._known[i] = self._decode(self._load(i, self._directory())[0])
         p = self._known[i]
-        return {"profile": i + 1, "profile_name": p["name"] or f"Profil {i + 1}", "steps": [v for v in p["dpi"] if v]}
+        return {"profile": i + 1, "profile_name": p["name"] or tr("Profil {}", i + 1), "steps": [v for v in p["dpi"] if v]}
 
     def read(self) -> dict:
         directory = self._directory()
@@ -230,15 +231,15 @@ class Onboard:
         d = bytearray(data)
         unknown = set(changes) - {"name", "report_rate", "dpi", "default_dpi", "shift_dpi", "buttons", "gbuttons", "leds", "enabled"}
         if unknown:
-            raise ValueError(f"Unbekannte Profilfelder: {', '.join(sorted(unknown))}")
+            raise ValueError(tr("Unbekannte Profilfelder: {}", ', '.join(sorted(unknown))))
         if "report_rate" in changes:
             if not self.rate_editable or changes["report_rate"] not in (125, 250, 500, 1000):
-                raise ValueError("Abtastrate wird im Profil nicht unterstützt")
+                raise ValueError(tr("Abtastrate wird im Profil nicht unterstützt"))
             d[0] = 1000 // changes["report_rate"]
         if "dpi" in changes:
             v = changes["dpi"]
             if len(v) != 5 or any(not isinstance(x, int) or (x and not 50 <= x <= 50000) for x in v) or not any(v):
-                raise ValueError("Fünf DPI-Stufen angeben (0 = unbenutzt, mindestens eine belegt)")
+                raise ValueError(tr("Fünf DPI-Stufen angeben (0 = unbenutzt, mindestens eine belegt)"))
             d[3:13] = struct.pack("<5H", *v)
         dpis = struct.unpack("<5H", d[3:13])
         for name, off in (("default_dpi", 1), ("shift_dpi", 2)):
@@ -246,25 +247,25 @@ class Onboard:
                 d[off] = changes[name]
             if (name in changes or "dpi" in changes) and (d[off] > 4 or dpis[d[off]] in (0, 0xFFFF)):
                 if name in changes:
-                    raise ValueError("Die gewählte DPI-Stufe ist nicht belegt")
+                    raise ValueError(tr("Die gewählte DPI-Stufe ist nicht belegt"))
                 d[off] = next(i for i, x in enumerate(dpis) if x not in (0, 0xFFFF))
         for name, base in (("buttons", BUTTONS), ("gbuttons", GBUTTONS)):
             for idx, action in (changes.get(name) or {}).items():
                 i = int(idx)
                 if not 0 <= i < self.buttons or (name == "gbuttons" and not self.gshift):
-                    raise ValueError("Diese Taste gibt es nicht")
+                    raise ValueError(tr("Diese Taste gibt es nicht"))
                 d[base + 4 * i : base + 4 * i + 4] = encode_button(action)
         if "buttons" in changes and not any(
             d[BUTTONS + 4 * i : BUTTONS + 4 * i + 4] == b"\x80\x01\0\x01" for i in range(self.buttons)
         ):
-            raise ValueError("Mindestens eine Taste muss Linksklick bleiben")
+            raise ValueError(tr("Mindestens eine Taste muss Linksklick bleiben"))
         if "name" in changes:
             enc = str(changes["name"])[:23].encode("utf-16le")[:46]
             d[NAME : NAME + 48] = enc.ljust(48, b"\0") if enc else b"\xff" * 48
         for idx, eff in (changes.get("leds") or {}).items():
             i = int(idx)
             if not self.has_leds or i not in (0, 1):
-                raise ValueError("Diese LED gibt es nicht")
+                raise ValueError(tr("Diese LED gibt es nicht"))
             block = bytes([eff["effect"]]) + effects.encode(eff)
             for o in (LEDS + 11 * i, LEDS + 22 + 11 * i):  # auch für den Ruhezustand
                 d[o : o + 11] = block
@@ -272,7 +273,7 @@ class Onboard:
 
     def write(self, index: int, changes: dict) -> None:
         if not 0 <= index < self.count:
-            raise ValueError("Dieses Profil gibt es nicht")
+            raise ValueError(tr("Dieses Profil gibt es nicht"))
         directory = self._directory()
         data, enabled, _ = self._load(index, directory)
         new = self._patch(data, changes)
@@ -282,7 +283,7 @@ class Onboard:
             table[i] = (addr, on)
         table[index] = (index + 1, bool(changes.get("enabled", enabled or directory is None)))
         if not any(on for _, on in table):
-            raise ValueError("Mindestens ein Profil muss aktiviert bleiben")
+            raise ValueError(tr("Mindestens ein Profil muss aktiviert bleiben"))
         self.write_sector(index + 1, new)  # erst die Daten, dann das Verzeichnis
         self._write_directory(table)
         self.activate(index if table[index][1] else next(i for i, t in enumerate(table) if t[1]))
@@ -295,7 +296,7 @@ class Onboard:
         directory = self._directory()
         addr = directory[index][0] if directory and index < len(directory) else 0x101 + index
         if directory and not (index < len(directory) and directory[index][1]):
-            raise ValueError("Dieses Profil ist nicht aktiviert")
+            raise ValueError(tr("Dieses Profil ist nicht aktiviert"))
         self.dev.call(F, 1, 1)
         self.dev.call(F, 3, struct.pack(">H", addr))
 
@@ -309,10 +310,10 @@ class Onboard:
 
     def restore(self, backup: dict) -> None:
         if (backup.get("format"), backup.get("size"), backup.get("count")) != (self.format, self.size, self.count):
-            raise ValueError("Die Sicherung passt nicht zu diesem Gerät")
+            raise ValueError(tr("Die Sicherung passt nicht zu diesem Gerät"))
         sectors = {int(k): bytes.fromhex(v) for k, v in backup["sectors"].items()}
         if any(len(d) != self.size or not 0 <= s <= self.count for s, d in sectors.items()):
-            raise ValueError("Die Sicherung ist beschädigt")
+            raise ValueError(tr("Die Sicherung ist beschädigt"))
         for s in sorted(sectors, reverse=True):  # Verzeichnis (0) zuletzt
             self.write_sector(s, sectors[s])
         self.dev.call(F, 1, 1)

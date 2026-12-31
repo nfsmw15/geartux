@@ -126,5 +126,7 @@ def list_backups(dev_id: str) -> list[str]:
 
 def load_backup(dev_id: str, name: str) -> dict:
     if name not in list_backups(dev_id):
-        raise ValueError("Diese Sicherung gibt es nicht")
+        from .i18n import tr  # i18n braucht dieses Modul seinerseits schon beim Laden
+
+        raise ValueError(tr("Diese Sicherung gibt es nicht"))
     return json.loads((_backup_dir(dev_id) / name).read_text())

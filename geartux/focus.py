@@ -47,8 +47,8 @@ def desktop_entries() -> list[tuple[str, dict[str, str]]]:
                 text = f.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            m = re.search(r"^\[Desktop Entry\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
-            fields = dict(re.findall(r"^(\w+)[ \t]*=[ \t]*(.*)$", m[1], re.M)) if m else {}
+            m = re.search(r"^\[Desktop Entry\]\n(.*?)(?=^\[|\Z)", text, re.MULTILINE | re.DOTALL)
+            fields = dict(re.findall(r"^(\w+)[ \t]*=[ \t]*(.*)$", m[1], re.MULTILINE)) if m else {}
             if fields.get("Name"):
                 out.append((f.stem, fields))
     return out

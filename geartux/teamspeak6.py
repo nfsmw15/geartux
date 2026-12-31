@@ -11,11 +11,14 @@ import json
 import logging
 import threading
 import time
+from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from . import __version__
 from .config import config_dir, write_atomic
+from .i18n import tr
 from .online import Problem
 from .teamspeak import SWITCHES, room_name
 
@@ -106,6 +109,7 @@ class TeamSpeak6:
         self._problem = ""
         self._retry_at = 0.0
         self._resynced = 0.0
+        self._messages: deque[tuple[str, str, bool]] = deque(maxlen=20)
 
     def close(self) -> None:
         with self._lock:
@@ -124,7 +128,7 @@ class TeamSpeak6:
             try:
                 import websocket
             except ImportError:
-                raise Problem("Paket „python3-websocket“ fehlt") from None
+                raise Problem(tr("Paket „python3-websocket“ fehlt")) from None
             try:
                 key = json.loads(_key_file().read_text(encoding="utf-8"))["key"]
             except (OSError, ValueError, KeyError, TypeError):
@@ -132,14 +136,14 @@ class TeamSpeak6:
             try:
                 ws = websocket.create_connection(f"ws://127.0.0.1:{self.port}", timeout=2, suppress_origin=True)
                 ws.send(json.dumps({"type": "auth", "payload": {
-                    "identifier": APP, "version": __version__, "name": "GearTux", "description": "Display und Tasten der G19",
+                    "identifier": APP, "version": __version__, "name": "GearTux", "description": tr("Display und Tasten der G19"),
                     "content": {"apiKey": key}}}))  # fmt: skip
                 ws.settimeout(None)
             except (OSError, websocket.WebSocketException):
-                self._fail("TeamSpeak 6 ist aus oder\n„Remote Apps“ abgeschaltet", 2)
+                self._fail(tr("TeamSpeak 6 ist aus oder\n„Remote Apps“ abgeschaltet"), 2)
                 raise Problem(self._problem) from None
             self._ws = ws
-            self._problem = "Bitte in TeamSpeak 6\nGearTux erlauben"
+            self._problem = tr("Bitte in TeamSpeak 6\nGearTux erlauben")
             threading.Thread(target=self._listen, args=(ws, key), name="teamspeak6", daemon=True).start()
 
     def _fail(self, text: str, pause: float) -> None:
@@ -156,7 +160,7 @@ class TeamSpeak6:
             if key:  # in TeamSpeak widerrufen: beim nächsten Mal neu fragen
                 _key_file().unlink(missing_ok=True)
             with self._lock:
-                self._fail("TeamSpeak 6 hat abgelehnt", 2 if key else 60)
+                self._fail(tr("TeamSpeak 6 hat abgelehnt"), 2 if key else 60)
         except Exception as e:  # die Bibliothek meldet ein Ende je nach Fassung unterschiedlich
             log.debug("TeamSpeak 6: Verbindung beendet: %s", e)
         finally:
@@ -183,7 +187,31 @@ class TeamSpeak6:
             with self._changed:
                 if self._state:
                     self._state.event(m.get("type", ""), payload)
+                    if m.get("type") == "textMessage":
+                        self._keep_message(self._state, payload)
                 self._changed.notify_all()
+
+    def _keep_message(self, state: State, p: dict) -> None:
+        sender = p.get("invoker") if isinstance(p.get("invoker"), dict) else {}
+        number = int(sender.get("id") or 0)
+        server = state.servers.get(int(p.get("connectionId") or 0)) or {}
+        if text := str(p.get("message") or ""):
+            if not number or number != server.get("me"):
+                name = sender.get("nickname") or server.get("clients", {}).get(number, {}).get("nickname") or "?"
+                self._messages.append((str(name), text, p.get("targetMode") == 1))
+
+    def follow(self, active: Callable[[], bool], people: Callable[[dict], None], chat: Callable[[str, str, bool], None]) -> None:
+        """Meldet Änderungen im Raum und Nachrichten, bis active() falsch wird."""
+        if not _key_file().exists():
+            return  # noch nie erlaubt: nicht ungefragt anklopfen, das macht erst die Seite am Display
+        self._ready()
+        self._messages.clear()
+        while active():
+            with self._changed:
+                self._changed.wait(0.5)
+            people(self.read())
+            while self._messages:
+                chat(*self._messages.popleft())
 
     def _ready(self) -> State:
         self._connect()
@@ -203,12 +231,12 @@ class TeamSpeak6:
             waiting = time.monotonic() - server["since"]
             if me:
                 people = [
-                    {"name": c.get("nickname") or "?", "me": n == server["me"], "talking": bool(c["talking"]), "mic_off": bool(c.get("inputMuted")),
+                    {"id": n, "name": c.get("nickname") or "?", "me": n == server["me"], "talking": bool(c["talking"]), "mic_off": bool(c.get("inputMuted")),
                      "sound_off": bool(c.get("outputMuted")), "away": bool(c.get("away"))}
                     for n, c in server["clients"].items() if c["channel"] == me["channel"] and c.get("type", 0) != 1
                 ]  # fmt: skip
                 people.sort(key=lambda p: p["name"].casefold())
-                return {"connected": True, "channel": room_name(server["channels"].get(me["channel"], "")), "people": people,
+                return {"connected": True, "room": (id(server), me["channel"]), "channel": room_name(server["channels"].get(me["channel"], "")), "people": people,
                         **{k: bool(me.get(flag)) for k, flag in FLAGS.items()}}  # fmt: skip
         if waiting > 3 and time.monotonic() - self._resynced > 60:  # nach einem späten Beitritt fehlt manches, alles neu holen
             self._resynced = time.monotonic()
@@ -218,27 +246,27 @@ class TeamSpeak6:
     def toggle(self, what: str) -> str:
         """Drückt die virtuelle Taste. Ob TeamSpeak ihr etwas zugeordnet hat, zeigt erst der neue Zustand."""
         if what not in SWITCHES:
-            raise ValueError(f"Unbekannt: {what}, möglich sind {', '.join(SWITCHES)}")
+            raise ValueError(tr("Unbekannt: {}, möglich sind {}", what, ', '.join(SWITCHES)))
         self._ready()
         before = self.read()
         for down in (True, False):
             with self._lock:
                 if not self._ws:
-                    raise Problem("TeamSpeak 6 antwortet nicht")
+                    raise Problem(tr("TeamSpeak 6 antwortet nicht"))
                 try:
                     self._ws.send(json.dumps({"type": "buttonPress", "payload": {"button": f"{APP}.{what}", "state": down}}))
                 except Exception:
-                    raise Problem("TeamSpeak 6 antwortet nicht") from None
+                    raise Problem(tr("TeamSpeak 6 antwortet nicht")) from None
             time.sleep(0.05)
         if not before["connected"]:
-            raise Problem("Taste an TeamSpeak 6 gesendet")
+            raise Problem(tr("Taste an TeamSpeak 6 gesendet"))
         end = time.monotonic() + 1
         while (now := self.read()).get(what) == before[what]:
             if time.monotonic() > end:
-                raise Problem("In TeamSpeak 6 noch zuordnen")
+                raise Problem(tr("In TeamSpeak 6 noch zuordnen"))
             with self._changed:
                 self._changed.wait(0.1)
         if not now["connected"]:
-            raise Problem("TeamSpeak 6 antwortet nicht")
+            raise Problem(tr("TeamSpeak 6 antwortet nicht"))
         _, off, on = SWITCHES[what]
         return on if now[what] else off

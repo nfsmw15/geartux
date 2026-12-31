@@ -13,6 +13,8 @@ import threading
 import time
 from typing import Any
 
+from .i18n import tr
+
 log = logging.getLogger(__name__)
 INTERRUPT = 3
 COMPLETED, CANCELLED, NO_DEVICE = 0, 3, 5
@@ -55,7 +57,7 @@ class Reader:
         for buffer in self._buffers:
             t = lib_.libusb_alloc_transfer(0)
             if not t:
-                raise OSError("Keine USB-Anfrage frei")
+                raise OSError(tr("Keine USB-Anfrage frei"))
             x = t.contents
             x.dev_handle, x.endpoint, x.type, x.timeout = handle, endpoint, INTERRUPT, 0
             x.callback, x.buffer, x.length = self._callback, c.addressof(buffer), size
@@ -63,7 +65,7 @@ class Reader:
         for t in self._transfers:
             if not self._submit(t):
                 self.close()
-                raise OSError("USB-Anfrage abgelehnt")
+                raise OSError(tr("USB-Anfrage abgelehnt"))
         threading.Thread(target=self._events, name=f"usb-{endpoint:02x}", daemon=True).start()
 
     def _submit(self, t: Any) -> bool:

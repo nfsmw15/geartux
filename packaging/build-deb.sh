@@ -26,7 +26,7 @@ Depends: python3 (>= 3.10), python3-pyqt6, python3-pil, python3-usb, python3-web
 Recommends: qt6-wayland, playerctl, iputils-ping
 Conflicts: logipilot, pultwerk
 Replaces: logipilot, pultwerk
-Description: Verwaltung für Logitech-Geräte
+Description: Logitech device manager (Verwaltung für Logitech-Geräte)
  Stellt Mäuse (DPI, Abtastrate, Tasten, LEDs), Tastaturen (G-Tasten,
  Beleuchtung, G19-Display) und Headsets (Mithörton, Equalizer, Akku) ein
  und testet Tasten und LEDs. Startet nach der Anmeldung von selbst.

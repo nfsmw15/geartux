@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .controls import Control
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -36,13 +37,13 @@ PRO_KEYS = ["1", "2", "3", "4", "MENU", "FIT", "T", "R", "F", "ROLL", "LOCK", "E
 PRO_IDS = {(0x046D, 0xC62B), (0x256F, 0xC631), (0x256F, 0xC632), (0x256F, 0xC638)}
 USB_IDS = {0xC603, 0xC605, 0xC606, 0xC621, 0xC623, 0xC625, 0xC626, 0xC627, 0xC628, 0xC629, 0xC62B, 0xC640}  # unter 046d
 FUNCTIONS = {
-    "lock_rotation": (4, "Drehen sperren / freigeben"),
-    "lock_translation": (5, "Verschieben sperren / freigeben"),
-    "faster": (2, "Schneller"),
-    "slower": (3, "Langsamer"),
-    "reset_speed": (1, "Geschwindigkeit 100 %"),
+    "lock_rotation": (4, tr("Drehen sperren / freigeben")),
+    "lock_translation": (5, tr("Verschieben sperren / freigeben")),
+    "faster": (2, tr("Schneller")),
+    "slower": (3, tr("Langsamer")),
+    "reset_speed": (1, tr("Geschwindigkeit 100 %")),
 }
-AXES = ("Links / Rechts", "Hoch / Runter", "Vor / Zurück", "Nicken", "Drehen", "Rollen")
+AXES = (tr("Links / Rechts"), tr("Hoch / Runter"), tr("Vor / Zurück"), tr("Nicken"), tr("Drehen"), tr("Rollen"))
 AXIS_IDS = ("tx", "ty", "tz", "rx", "ry", "rz")
 
 
@@ -74,7 +75,7 @@ class Client:
                 while reply != struct.pack("I", HANDSHAKE):  # davor können noch Ereignisse nach altem Protokoll liegen
                     reply = reply[1:] + self._read(1)
             except TimeoutError:
-                raise TooOld("spacenavd antwortet nicht nach Protokoll 1") from None
+                raise TooOld(tr("spacenavd antwortet nicht nach Protokoll 1")) from None
             self._sock.settimeout(None)
         except OSError:
             self._sock.close()
@@ -86,7 +87,7 @@ class Client:
         while len(buf) < n:
             part = self._sock.recv(n - len(buf))
             if not part:
-                raise OSError("spacenavd hat die Verbindung beendet")
+                raise OSError(tr("spacenavd hat die Verbindung beendet"))
             buf += part
         return buf
 
@@ -119,7 +120,7 @@ class Client:
                         return msg
                 left = end - time.monotonic()
                 if self.closed.is_set() or left <= 0:
-                    raise OSError("spacenavd antwortet nicht")
+                    raise OSError(tr("spacenavd antwortet nicht"))
                 self._ready.wait(left)
 
     def _send(self, code: int, data: bytes) -> None:
@@ -133,7 +134,7 @@ class Client:
             self._send(code, data)
             msg = self._wait(code)
         if struct.unpack_from("i", msg, 28)[0] < 0:
-            raise ValueError(f"spacenavd lehnt Befehl {code:#x} ab")
+            raise ValueError(tr("spacenavd lehnt Befehl {:#x} ab", code))
         return msg[4:28]
 
     def ints(self, code: int, *args: int) -> tuple[int, ...]:
@@ -150,7 +151,7 @@ class Client:
                 msg = self._wait(code)
                 left = struct.unpack_from("i", msg, 28)[0]
                 if left < 0:
-                    raise ValueError("kein Gerät")
+                    raise ValueError(tr("kein Gerät"))
                 left &= 0xFFFF
                 out += msg[4 : 4 + min(left, 24)]
                 if left <= 24:
@@ -222,24 +223,24 @@ class SpaceMouse:
     def _controls(self) -> list[Control]:
         c = self.c
         out = [
-            Control("speed", "Gesamtgeschwindigkeit", "Allgemein", "range",
+            Control("speed", tr("Gesamtgeschwindigkeit"), tr("Allgemein"), "range",
                     lambda v: self._ask(SENS, floats=[v / 100]), min=10, max=500, step=5, unit="%",
-                    value=round(c.floats(SENS + 1)[0] * 100), help="Gilt für alle Achsen zusammen."),
-            Control("deadzone", "Totzone", "Allgemein", "range", self._set_deadzone, min=0, max=100, step=1,
-                    value=c.ints(DEADZONE + 1, 0)[1], help="Kleinere Bewegungen werden ignoriert. Höher = ruhiger."),
-            Control("swapyz", "Hoch und Vor tauschen", "Allgemein", "toggle", lambda v: self._ask(SWAPYZ, int(v)),
-                    value=bool(c.ints(SWAPYZ + 1)[0]), help="Für Programme, in denen Z nach oben zeigt."),
-            Control("led", "Beleuchtung", "Allgemein", "choice", lambda v: self._ask(LED, v), value=c.ints(LED + 1)[0],
-                    choices=[{"value": 1, "label": "An"}, {"value": 0, "label": "Aus"}]),
+                    value=round(c.floats(SENS + 1)[0] * 100), help=tr("Gilt für alle Achsen zusammen.")),
+            Control("deadzone", tr("Totzone"), tr("Allgemein"), "range", self._set_deadzone, min=0, max=100, step=1,
+                    value=c.ints(DEADZONE + 1, 0)[1], help=tr("Kleinere Bewegungen werden ignoriert. Höher = ruhiger.")),
+            Control("swapyz", tr("Hoch und Vor tauschen"), tr("Allgemein"), "toggle", lambda v: self._ask(SWAPYZ, int(v)),
+                    value=bool(c.ints(SWAPYZ + 1)[0]), help=tr("Für Programme, in denen Z nach oben zeigt.")),
+            Control("led", tr("Beleuchtung"), tr("Allgemein"), "choice", lambda v: self._ask(LED, v), value=c.ints(LED + 1)[0],
+                    choices=[{"value": 1, "label": tr("An")}, {"value": 0, "label": tr("Aus")}]),
         ]  # fmt: skip
         if out[-1].value not in (0, 1):
             out[-1].value = 1
         for i, (aid, label) in enumerate(zip(AXIS_IDS, AXES)):
-            group = "Verschieben" if i < 3 else "Drehen"
+            group = tr("Verschieben") if i < 3 else tr("Drehen")
             out.append(Control(f"{aid}.speed", label, group, "range", lambda v, i=i: self._set_speed(i, v),
                                min=0, max=300, step=5, unit="%", value=round(self._speed[i] * 100),
-                               help="0 % sperrt die Achse." if i in (0, 3) else ""))  # fmt: skip
-            out.append(Control(f"{aid}.invert", f"{label} umkehren", group, "toggle",
+                               help=tr("0 % sperrt die Achse.") if i in (0, 3) else ""))  # fmt: skip
+            out.append(Control(f"{aid}.invert", tr("{} umkehren", label), group, "toggle",
                                lambda v, i=i: self._set_invert(i, v), value=bool(self._invert[i])))  # fmt: skip
         return out
 

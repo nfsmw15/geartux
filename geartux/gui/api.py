@@ -11,6 +11,7 @@ from PyQt6.QtNetwork import QLocalSocket
 
 from .. import prefs
 from ..config import socket_path
+from ..i18n import tr
 
 
 class Api(QObject):
@@ -57,7 +58,7 @@ class Api(QObject):
     def call(self, method: str, done: Callable[[Any], None] | None = None,
              fail: Callable[[str], None] | None = None, **params: Any) -> None:  # fmt: skip
         if not self.online:
-            (fail or self.failed.emit)("Keine Verbindung zum Dienst")
+            (fail or self.failed.emit)(tr("Keine Verbindung zum Dienst"))
             return
         self._id += 1
         self._waiting[self._id] = (done, fail)

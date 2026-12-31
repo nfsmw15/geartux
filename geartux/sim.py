@@ -291,6 +291,7 @@ class SimG19:
         self.frame = b""
         self.reports: dict[int, queue.Queue[bytes]] = {0x81: queue.Queue(), 0x83: queue.Queue()}
         self.gone = False
+        self.resets = 0
 
     def get_active_configuration(self) -> None: ...
 
@@ -299,6 +300,10 @@ class SimG19:
 
     def detach_kernel_driver(self, i: int) -> None:
         self.kernel[i] = False
+
+    def reset(self) -> None:
+        self.resets += 1
+        self.frame = b""
 
     def attach_kernel_driver(self, i: int) -> None:
         self.kernel[i] = True

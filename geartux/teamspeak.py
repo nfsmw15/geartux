@@ -9,20 +9,22 @@ import contextlib
 import re
 import socket
 import threading
+import time
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
+from .i18n import tr
 from .online import Problem
 
 PORT = 25639
 NOT_CONNECTED = 1794
-REFUSED = {781: "Der Raum braucht ein Passwort", 2568: "Dafür fehlt dir das Recht", 777: "Der Raum ist voll", 768: "Den Raum gibt es nicht mehr"}
+REFUSED = {781: tr("Der Raum braucht ein Passwort"), 2568: tr("Dafür fehlt dir das Recht"), 777: tr("Der Raum ist voll"), 768: tr("Den Raum gibt es nicht mehr")}
 SPACER = re.compile(r"\[[lcr*]?spacer[^\]]*\]", re.IGNORECASE)  # so zentriert TeamSpeak Namen und zieht Trennlinien
 SWITCHES = {
-    "mikrofon": ("client_input_muted", "Mikrofon an", "Mikrofon stumm"),
-    "ton": ("client_output_muted", "Ton an", "Ton stumm"),
-    "abwesend": ("client_away", "Wieder da", "Abwesend"),
+    "mikrofon": ("client_input_muted", tr("Mikrofon an"), tr("Mikrofon stumm")),
+    "ton": ("client_output_muted", tr("Ton an"), tr("Ton stumm")),
+    "abwesend": ("client_away", tr("Wieder da"), tr("Abwesend")),
 }
 ESCAPES = {"s": " ", "p": "|", "/": "/", "\\": "\\", "n": " ", "r": " ", "t": " ", "a": "", "b": "", "f": " ", "v": " "}
 
@@ -60,7 +62,7 @@ def find_key() -> str:
                 name, _, value = line.partition("=")
                 if name.strip() == "api_key" and (key := value.strip().strip('"')) and key.isascii() and key.isprintable() and " " not in key:
                     return key
-    raise Problem("Schlüssel von ClientQuery fehlt")
+    raise Problem(tr("Schlüssel von ClientQuery fehlt"))
 
 
 class TeamSpeak:
@@ -70,40 +72,47 @@ class TeamSpeak:
         self.port = port
         self._lock = threading.RLock()
         self._sock: socket.socket | None = None
-        self._file: Any = None
+        self._buffer = b""
+        self._heard: list[str] | None = None  # Liste: unterwegs eingetroffene Meldungen aufheben
 
     def close(self) -> None:
         with self._lock:
-            for x in (self._file, self._sock):
-                if x:
-                    with contextlib.suppress(OSError):
-                        x.close()
-            self._file = self._sock = None
+            if self._sock:
+                with contextlib.suppress(OSError):
+                    self._sock.close()
+            self._sock, self._buffer = None, b""
 
     def _connect(self) -> None:
         try:
             self._sock = socket.create_connection(("127.0.0.1", self.port), 2)
         except OSError:
-            raise Problem("TeamSpeak oder ClientQuery ist aus") from None
-        self._file = self._sock.makefile("rb")
+            raise Problem(tr("TeamSpeak oder ClientQuery ist aus")) from None
         try:
             if self._line() != "TS3 Client":
-                raise Problem("Auf dem Port antwortet nicht TeamSpeak")
+                raise Problem(tr("Auf dem Port antwortet nicht TeamSpeak"))
             self._ask(f"auth apikey={find_key()}")
         except QueryError:
             self.close()
-            raise Problem("TeamSpeak lehnt den Schlüssel ab") from None
+            raise Problem(tr("TeamSpeak lehnt den Schlüssel ab")) from None
         except (OSError, Problem):
             self.close()
             raise
 
-    def _line(self) -> str:
+    def _line(self, wait: float = 2) -> str:
+        assert self._sock
+        end = time.monotonic() + wait
         while True:
-            raw = self._file.readline(1 << 20)
-            if not raw.endswith(b"\n"):
-                raise ConnectionError("Verbindung beendet")
-            if line := raw.decode("utf-8", "replace").strip("\r\n"):
-                return line
+            raw, found, rest = self._buffer.partition(b"\n")
+            if found:
+                self._buffer = rest
+                if line := raw.decode("utf-8", "replace").strip("\r"):
+                    return line
+                continue
+            self._sock.settimeout(max(0.01, end - time.monotonic()))
+            more = self._sock.recv(1 << 16)
+            if not more or len(self._buffer) > 1 << 20:
+                raise ConnectionError(tr("Verbindung beendet"))
+            self._buffer += more
 
     def _ask(self, command: str) -> list[dict[str, str]]:
         assert self._sock
@@ -114,9 +123,12 @@ class TeamSpeak:
             if line.startswith("error "):
                 status = parse(line)[0]
                 if status.get("id") != "0":
-                    raise QueryError(int(status.get("id", -1)), status.get("msg", "Fehler"))
+                    raise QueryError(int(status.get("id", -1)), status.get("msg", tr("Fehler")))
                 return rows
-            if not line.startswith("notify"):
+            if line.startswith("notify"):
+                if self._heard is not None:
+                    self._heard.append(line)
+            else:
                 rows += parse(line)  # lange Listen könnten auf mehrere Zeilen verteilt sein
 
     def ask(self, command: str) -> list[dict[str, str]]:
@@ -129,7 +141,7 @@ class TeamSpeak:
             except OSError:
                 self.close()
                 if fresh:
-                    raise Problem("TeamSpeak antwortet nicht") from None
+                    raise Problem(tr("TeamSpeak antwortet nicht")) from None
             return self.ask(command)  # TeamSpeak wurde inzwischen neu gestartet
 
     def _me(self) -> dict[str, str] | None:
@@ -157,18 +169,46 @@ class TeamSpeak:
                 channel = self.ask(f"channelvariable cid={int(me['cid'])} channel_name")[0].get("channel_name", "")
                 channel = room_name(channel)
             people = [
-                {"name": c.get("client_nickname", "?"), "me": c.get("clid") == me["clid"], "talking": c.get("client_flag_talking") == "1",
+                {"id": c.get("clid"), "name": c.get("client_nickname", "?"), "me": c.get("clid") == me["clid"], "talking": c.get("client_flag_talking") == "1",
                  "mic_off": c.get("client_input_muted") == "1", "sound_off": c.get("client_output_muted") == "1", "away": c.get("client_away") == "1"}
                 for c in self.ask("clientlist -away -voice") if c.get("cid") == me["cid"] and c.get("client_type", "0") == "0"
             ]  # fmt: skip
             people.sort(key=lambda p: p["name"].casefold())
-            return {"connected": True, "channel": channel, "people": people, **self._flags(me["clid"])}
+            return {"connected": True, "room": me["cid"], "channel": channel, "people": people, **self._flags(me["clid"])}
+
+    def follow(self, active: Callable[[], bool], people: Callable[[dict], None], chat: Callable[[str, str, bool], None]) -> None:
+        """Meldet Änderungen im Raum und Nachrichten, bis active() falsch wird. Mit eigener Verbindung, sie hört nur zu."""
+        ear = TeamSpeak(self.port)
+        try:
+            for event in ("notifytextmessage", "notifyclientmoved", "notifycliententerview", "notifyclientleftview", "notifycurrentserverconnectionchanged"):
+                ear.ask(f"clientnotifyregister schandlerid=0 event={event}")
+            ear._heard, sock, due = [], ear._sock, 0.0
+            while active():
+                if ear._sock is not sock:
+                    raise Problem(tr("Verbindung beendet"))  # neu verbunden wäre nichts mehr angemeldet
+                if time.monotonic() >= due:
+                    people(ear.read())  # auch ohne Anlass: hält die Verbindung wach und gleicht Verpasstes aus
+                    due = time.monotonic() + 30
+                try:
+                    line = ear._heard.pop(0) if ear._heard else ear._line(0.3)
+                except TimeoutError:
+                    continue
+                kind, _, rest = line.partition(" ")
+                if kind == "notifytextmessage":
+                    m = parse(rest)[0]
+                    me = ear._me()
+                    if not me or m.get("invokerid") != me["clid"]:
+                        chat(m.get("invokername", "?"), m.get("msg", ""), m.get("targetmode") == "1")
+                elif kind.startswith("notify"):
+                    due = min(due, time.monotonic() + 0.3)  # kurz sammeln, oft kommen mehrere auf einmal
+        finally:
+            ear.close()
 
     def rooms(self) -> list[dict]:
         """Alle Räume in der Reihenfolge von TeamSpeak, Unterräume mit ihrer Tiefe."""
         with self._lock:
             if not (me := self._me()):
-                raise Problem("TeamSpeak: mit keinem Server verbunden")
+                raise Problem(tr("TeamSpeak: mit keinem Server verbunden"))
             channels = self.ask("channellist")
             clients = self.ask("clientlist")
         count = Counter(c.get("cid") for c in clients if c.get("client_type", "0") == "0")
@@ -183,7 +223,7 @@ class TeamSpeak:
             name = room_name(raw)
             used = count[c["cid"]] or c["cid"] == me["cid"] or c["cid"] in parents
             if name == raw or used or any(ch.isalnum() for ch in name):  # reine Trennlinien weglassen
-                out.append({"cid": int(c["cid"]), "name": name or "Ohne Namen", "depth": depth, "people": count[c["cid"]], "here": c["cid"] == me["cid"]})
+                out.append({"cid": int(c["cid"]), "name": name or tr("Ohne Namen"), "depth": depth, "people": count[c["cid"]], "here": c["cid"] == me["cid"]})
 
         def walk(parent: str, depth: int) -> None:
             above = "0"
@@ -201,7 +241,7 @@ class TeamSpeak:
     def join(self, cid: int) -> None:
         with self._lock:
             if not (me := self._me()):
-                raise Problem("TeamSpeak: mit keinem Server verbunden")
+                raise Problem(tr("TeamSpeak: mit keinem Server verbunden"))
             if me["cid"] == str(cid):
                 return
             try:
@@ -213,17 +253,17 @@ class TeamSpeak:
         rooms, want = self.rooms(), name.strip().casefold()
         hits = [r for r in rooms if r["name"].casefold() == want] or [r for r in rooms if want and want in r["name"].casefold()]
         if len(hits) != 1:
-            raise Problem(f"{len(hits)} Räume passen zu „{name}“" if hits else f"Kein Raum „{name}“")
+            raise Problem(tr("{} Räume passen zu „{}“", len(hits), name) if hits else tr("Kein Raum „{}“", name))
         self.join(hits[0]["cid"])
         return hits[0]["name"]
 
     def toggle(self, what: str) -> str:
         if what not in SWITCHES:
-            raise ValueError(f"Unbekannt: {what}, möglich sind {', '.join(SWITCHES)}")
+            raise ValueError(tr("Unbekannt: {}, möglich sind {}", what, ', '.join(SWITCHES)))
         field, off, on = SWITCHES[what]
         with self._lock:
             if not (me := self._me()):
-                raise Problem("TeamSpeak: mit keinem Server verbunden")
+                raise Problem(tr("TeamSpeak: mit keinem Server verbunden"))
             new = not self._flags(me["clid"])[what]
             self.ask(f"clientupdate {field}={int(new)}")
         return on if new else off

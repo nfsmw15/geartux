@@ -32,8 +32,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from .. import __version__, prefs
+from .. import __version__, i18n, prefs
 from ..config import adopt_old_name, socket_path
+from ..i18n import tr
 from .api import Api
 from .overlay import OverlayProcess
 from .pages import DisplayPage, KeysPage, Page, ProfilePage, SettingsPage, TestPage
@@ -122,11 +123,11 @@ class DeviceView(QWidget):
         lay.addWidget(self.sub)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
-        self.tabs.addTab(SettingsPage(api, dev), "Einstellungen")
+        self.tabs.addTab(SettingsPage(api, dev), tr("Einstellungen"))
         if dev["bindable"]:
-            self.tabs.addTab(KeysPage(api, dev, layout), "G-Tasten" if dev["banks"] else "Tasten")
+            self.tabs.addTab(KeysPage(api, dev, layout), tr("G-Tasten") if dev["banks"] else tr("Tasten"))
         if dev["onboard"]:
-            self.tabs.addTab(ProfilePage(api, dev), "Mausprofile")
+            self.tabs.addTab(ProfilePage(api, dev), tr("Mausprofile"))
         if dev["lcd"]:
             self.tabs.addTab(DisplayPage(api, dev), "Display")
         if dev["keys"] or dev.get("mic") or dev["kind"] in ("mouse", "keyboard") or any(c["kind"] in ("color", "effect") for c in dev["controls"]):
@@ -153,15 +154,15 @@ def structure(dev: dict) -> tuple:
 
 
 def describe(d: dict) -> str:
-    parts = ["Verbunden" if d["online"] else "Nicht erreichbar", *(["per Funk"] if d["wireless"] else [])]
+    parts = [tr("Verbunden") if d["online"] else tr("Nicht erreichbar"), *([tr("per Funk")] if d["wireless"] else [])]
     b = d["battery"]
     if b and b["percent"] is not None:
-        parts.append(f"Akku {b['percent']} %" + (", lädt" if b["charging"] else ""))
+        parts.append(tr("Akku {} %", b['percent']) + (tr(", lädt") if b["charging"] else ""))
     if m := d.get("mouse"):
         parts += [m["profile_name"]] if m["profile"] else []
         parts += [f"{m['dpi']} DPI"] if m["dpi"] else []
     if d["online"] and (m := d.get("mic")):
-        parts.append("Mikrofon stumm" if m["muted"] else "Mikrofon an" if m["muted"] is False else "Mikrofon: kurz sprechen")
+        parts.append(tr("Mikrofon stumm") if m["muted"] else tr("Mikrofon an") if m["muted"] is False else tr("Mikrofon: kurz sprechen"))
     return " · ".join(parts)
 
 
@@ -171,9 +172,9 @@ def battery_lines(devices: list[dict]) -> list[str]:
     for d in devices:
         b = d["battery"]
         if b and not d["online"]:
-            out.append(f"{d['name']}: aus")
+            out.append(tr("{}: aus", d['name']))
         elif b and b["percent"] is not None:
-            out.append(f"{d['name']}: {b['percent']} %" + (", lädt" if b["charging"] else ""))
+            out.append(f"{d['name']}: {b['percent']} %" + (tr(", lädt") if b["charging"] else ""))
     return out
 
 
@@ -187,6 +188,7 @@ class Window(QMainWindow):
         self._quitting = False
         self.restart = False  # nach dem Schließen mit der neuen Fassung weitermachen
         self._new_seen = ""
+        self._may_restart_service = not demo
         self._last = ("", "")  # zuletzt gezeigtes Gerät und dessen Reiter
         if not demo:
             self._update_timer = QTimer(self, interval=15000)
@@ -196,13 +198,13 @@ class Window(QMainWindow):
         self.tray.setToolTip("GearTux")
         self.tray_menu = QMenu()
         self.tray_batteries: list[QAction] = []
-        self.tray_menu.addAction("GearTux öffnen").triggered.connect(self.bring_up)
+        self.tray_menu.addAction(tr("GearTux öffnen")).triggered.connect(self.bring_up)
         self.tray_menu.addSeparator()
-        self.tray_menu.addAction("Beenden").triggered.connect(self.quit)
+        self.tray_menu.addAction(tr("Beenden")).triggered.connect(self.quit)
         self.tray.setContextMenu(self.tray_menu)
         self.tray.activated.connect(self._tray_clicked)
         self.tray.setVisible(self.prefs["tray"])
-        self.setWindowTitle("GearTux" + (" – Demo mit simulierten Geräten" if demo else ""))
+        self.setWindowTitle("GearTux" + (tr(" – Demo mit simulierten Geräten") if demo else ""))
         self.resize(1080, 800)
         self.views: dict[str, DeviceView] = {}
         self.layout_name = "de"
@@ -222,7 +224,7 @@ class Window(QMainWindow):
         self.other = text_label("", "other")
         s.addWidget(self.issues)
         s.addWidget(self.other)
-        self.prefs_button = QPushButton(gear_icon(), " Einstellungen")
+        self.prefs_button = QPushButton(gear_icon(), tr(" Einstellungen"))
         self.prefs_button.setObjectName("sidebutton")
         self.prefs_button.setIconSize(QSize(20, 20))
         self.prefs_button.setCheckable(True)
@@ -289,9 +291,7 @@ class Window(QMainWindow):
         busy = typing.isModified() if isinstance(typing, QLineEdit) else typing.document().isModified() if isinstance(typing, QPlainTextEdit) else False
         if busy and self.isActiveWindow() or QApplication.activeModalWidget() or QApplication.activePopupWidget():
             return  # der Zeitgeber versucht es wieder
-        self.last_place = self.place()
-        self.restart = True
-        self.quit()
+        self._start_again()
 
     def place(self) -> dict[str, Any]:
         """Damit das Fenster nach dem Neustart aussieht wie vorher."""
@@ -310,7 +310,16 @@ class Window(QMainWindow):
         self._quitting = True
         self.close()
 
+    def _start_again(self) -> None:
+        self.last_place = self.place()
+        self.restart = True
+        self.quit()
+
     def _prefs_changed(self, key: str) -> None:
+        if key == "language":  # der Dienst folgt, sobald das neue Fenster den Unterschied bemerkt
+            if i18n.choose() != i18n.LANGUAGE:
+                QTimer.singleShot(0, self._start_again)
+            return
         if key.startswith("overlay"):
             self.overlay.restart(self.prefs, preview=True)
         self.tray.setVisible(self.prefs["tray"])
@@ -354,7 +363,7 @@ class Window(QMainWindow):
             elif b["percent"] <= 15 and d["id"] not in self._warned and self.prefs["battery_warning"]:
                 self._warned.add(d["id"])
                 if self.tray.isVisible():
-                    self.tray.showMessage("Akku fast leer", f"{d['name']}: noch {b['percent']} %", self.app_icon())
+                    self.tray.showMessage(tr("Akku fast leer"), tr("{}: noch {} %", d['name'], b['percent']), self.app_icon())
 
     def _show_batteries(self, devices: list[dict]) -> None:
         """Akkustände am Leistensymbol: als Hinweis beim Darüberfahren und im Menü, denn GNOME zeigt keine Hinweise."""
@@ -380,11 +389,11 @@ class Window(QMainWindow):
 
     def _connected(self, on: bool) -> None:
         if on:
-            self.empty.setText("Geräte werden gesucht …")
+            self.empty.setText(tr("Geräte werden gesucht …"))
             self._reload()
         else:
             self._sync({"devices": [], "issues": [], "unsupported": [], "layout": "de"})
-            self.empty.setText("Der GearTux-Dienst wird gestartet …")
+            self.empty.setText(tr("Der GearTux-Dienst wird gestartet …"))
 
     def _reload(self) -> None:
         self.api.call("status", self._sync)
@@ -398,6 +407,9 @@ class Window(QMainWindow):
     def _sync(self, st: dict) -> None:
         if st.get("version", __version__) != __version__:
             QTimer.singleShot(0, lambda: self._check_update(installed=True))
+        elif st.get("language", i18n.LANGUAGE) != i18n.LANGUAGE and self._may_restart_service:
+            self._may_restart_service = False  # hilft es nicht, bleibt es dabei
+            QProcess.startDetached("systemctl", ["--user", "restart", "geartux.service"])
         self._remember()
         self.layout_name = KeyRecorder.layout_name = st["layout"]
         self._warn_battery(st["devices"])
@@ -419,14 +431,14 @@ class Window(QMainWindow):
         self.list.blockSignals(False)
         self.issues.setText("\n".join(st["issues"]))
         self.issues.setVisible(bool(st["issues"]))
-        self.other.setText("Erkannt, aber nicht steuerbar:\n" + "\n".join(st["unsupported"]))
+        self.other.setText(tr("Erkannt, aber nicht steuerbar:\n") + "\n".join(st["unsupported"]))
         self.other.setVisible(bool(st["unsupported"]))
         if self.stack.currentWidget() is self.prefs_page:
             pass  # die Seite bleibt offen, auch wenn sich Geräte ändern
         elif ids:
             self.list.setCurrentRow(ids.index(current) if current in ids else 0)
         else:
-            self.empty.setText("Keine Logitech-Geräte gefunden.\n\nGerät anstecken oder einschalten, es erscheint dann von selbst.")
+            self.empty.setText(tr("Keine Logitech-Geräte gefunden.\n\nGerät anstecken oder einschalten, es erscheint dann von selbst."))
             self.stack.setCurrentWidget(self.empty)
 
     def _list_text(self, d: dict) -> str:
@@ -524,7 +536,7 @@ def installed_version() -> str:
         text = (Path(__file__).parent.parent / "__init__.py").read_text(encoding="utf-8")
     except OSError:  # gerade wird ausgetauscht oder entfernt
         return __version__
-    m = re.search(r'^__version__ = "([^"]+)"', text, re.M)
+    m = re.search(r'^__version__ = "([^"]+)"', text, re.MULTILINE)
     return m[1] if m else __version__
 
 
@@ -562,6 +574,8 @@ def listen(w: Window) -> QLocalServer:
 def run(demo: bool = False, login: bool = False) -> int:
     if not demo:
         adopt_old_name()
+        if i18n.adopt_desktop():
+            os.execv(sys.executable, [sys.executable, "-m", "geartux", "gui", *(["--login"] if login else [])])
     place = json.loads(os.environ.pop("GEARTUX_PLACE", "null"))  # Neustart nach einem Update
     values = prefs.load()
     if login and not (values["autostart"] and (values["tray"] or values["window_at_login"] or values["overlay"] != "off")):

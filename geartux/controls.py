@@ -10,13 +10,14 @@ from typing import Any
 
 from . import effects
 from .hidpp import CenturionDevice, DeviceOffline, FeatureDevice, HidppError, NotSupported
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 Dev = FeatureDevice | CenturionDevice
 
 MODE_HINT = (
-    "Das Gerät hat den Wert nicht übernommen. Im Modus „Gerätespeicher“ gibt das gespeicherte Profil "
-    "die Werte vor: entweder dort ändern oder die Betriebsart auf „Software“ stellen."
+    tr("Das Gerät hat den Wert nicht übernommen. Im Modus „Gerätespeicher“ gibt das gespeicherte Profil "
+    "die Werte vor: entweder dort ändern oder die Betriebsart auf „Software“ stellen.")
 )
 
 
@@ -48,29 +49,29 @@ class Control:
         """Prüft Eingaben, bevor irgendetwas ans Gerät geht."""
         if self.kind == "range":
             if isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise ValueError(f"{self.label}: Zahl erwartet")
+                raise ValueError(tr("{}: Zahl erwartet", self.label))
             if not self.min <= v <= self.max:
-                raise ValueError(f"{self.label}: erlaubt sind {self.min} bis {self.max}{self.unit and ' ' + self.unit}")
+                raise ValueError(tr("{}: erlaubt sind {} bis {}{}", self.label, self.min, self.max, self.unit and ' ' + self.unit))
             if self.allowed:
                 return min(self.allowed, key=lambda a: abs(a - v))
             return min(self.max, self.min + round((v - self.min) / self.step) * self.step)
         if self.kind == "toggle":
             if not isinstance(v, bool):
-                raise ValueError(f"{self.label}: an/aus erwartet")
+                raise ValueError(tr("{}: an/aus erwartet", self.label))
         elif self.kind == "choice":
             if v not in [c["value"] for c in self.choices]:
-                raise ValueError(f"{self.label}: möglich sind {', '.join(str(c['value']) for c in self.choices)}")
+                raise ValueError(tr("{}: möglich sind {}", self.label, ', '.join(str(c['value']) for c in self.choices)))
         elif self.kind == "color":
             return f"#{effects.parse_color(v):06x}"
         elif self.kind == "effect":
             if not isinstance(v, dict) or v.get("effect") not in [c["value"] for c in self.choices]:
-                raise ValueError(f"{self.label}: Effekt wird vom Gerät nicht angeboten")
+                raise ValueError(tr("{}: Effekt wird vom Gerät nicht angeboten", self.label))
             effects.encode(v)
         elif self.kind == "eq":
             if not isinstance(v, list) or len(v) != len(self.bands):
-                raise ValueError(f"{self.label}: {len(self.bands)} Werte erwartet")
+                raise ValueError(tr("{}: {} Werte erwartet", self.label, len(self.bands)))
             if any(isinstance(x, bool) or not isinstance(x, int) or not self.min <= x <= self.max for x in v):
-                raise ValueError(f"{self.label}: Werte zwischen {self.min} und {self.max} dB erwartet")
+                raise ValueError(tr("{}: Werte zwischen {} und {} dB erwartet", self.label, self.min, self.max))
         return v
 
     def set(self, v: Any) -> Any:
@@ -123,9 +124,9 @@ def _dpi_control(values: list[int], read: Callable[[], int], write: Callable[[in
     steps = {b - a for a, b in zip(values, values[1:])}
     step = min(steps) if steps else 1
     return Control(
-        "dpi", label, "Zeiger", "range", write, read, min(values), max(values), step, "DPI",
+        "dpi", label, tr("Zeiger"), "range", write, read, min(values), max(values), step, "DPI",
         allowed=None if len(steps) == 1 else values, verify=True,
-        help="Mausgeschwindigkeit. Wirkt sofort; die DPI-Tasten der Maus schalten weiterhin um.",
+        help=tr("Mausgeschwindigkeit. Wirkt sofort; die DPI-Tasten der Maus schalten weiterhin um."),
     )  # fmt: skip
 
 
@@ -142,7 +143,7 @@ def dpi(d: Dev) -> list[Control]:
             lod = d.call(0x2202, 5, 0)[9] if caps & 2 else 0
             d.call(0x2202, 6, 0, struct.pack(">HHB", v, v if caps & 1 else 0, lod))
 
-        return [_dpi_control(values, read2, write2, "Empfindlichkeit")]
+        return [_dpi_control(values, read2, write2, tr("Empfindlichkeit"))]
     values = _dpi_values(d, 0x2201, 1, 1)
 
     def read() -> int:
@@ -150,7 +151,7 @@ def dpi(d: Dev) -> list[Control]:
         return _u16(r, 1) or _u16(r, 3)
 
     return [
-        _dpi_control(values, read, lambda v: void(d.call(0x2201, 3, 0, struct.pack(">H", v))), "Empfindlichkeit")
+        _dpi_control(values, read, lambda v: void(d.call(0x2201, 3, 0, struct.pack(">H", v))), tr("Empfindlichkeit"))
     ]
 
 
@@ -163,7 +164,7 @@ def pointer_speed(d: Dev) -> list[Control]:
         d.call(0x2205, 1, struct.pack(">H", round(v * 256 / 100)))
 
     return [
-        Control("pointer_speed", "Zeigergeschwindigkeit", "Zeiger", "range", write,
+        Control("pointer_speed", tr("Zeigergeschwindigkeit"), tr("Zeiger"), "range", write,
                 lambda: round(_u16(d.call(0x2205, 0)) * 100 / 256), 20, 199, 1, "%")
     ]  # fmt: skip
 
@@ -180,27 +181,27 @@ def report_rate(d: Dev) -> list[Control]:
         avail = {i + 1: 1000 // (i + 1) for i in range(8) if flags >> i & 1}
     back = {hz: raw for raw, hz in avail.items()}
     return [
-        Control("report_rate", "Abtastrate", "Zeiger", "choice",
+        Control("report_rate", tr("Abtastrate"), tr("Zeiger"), "choice",
                 lambda v: void(d.call(fid, wr, back[v])), lambda: avail.get(d.call(fid, rd)[0]),
                 choices=[{"value": hz, "label": f"{hz} Hz"} for hz in sorted(back)], verify=True,
-                help="Wie oft die Maus pro Sekunde ihre Position meldet.")
+                help=tr("Wie oft die Maus pro Sekunde ihre Position meldet."))
     ]  # fmt: skip
 
 
 def onboard_mode(d: Dev) -> list[Control]:
     names = {1: "onboard", 2: "software"}
     return [
-        Control("mode", "Betriebsart", "Allgemein", "choice",
+        Control("mode", tr("Betriebsart"), tr("Allgemein"), "choice",
                 lambda v: void(d.call(0x8100, 1, 1 if v == "onboard" else 2)),
                 lambda: names.get(d.call(0x8100, 2)[0]),
-                choices=[{"value": "onboard", "label": "Gerätespeicher"}, {"value": "software", "label": "Software"}],
+                choices=[{"value": "onboard", "label": tr("Gerätespeicher")}, {"value": "software", "label": "Software"}],
                 verify=True,
-                help="Gerätespeicher: Tastenbelegung und DPI-Stufen aus dem Mausprofil gelten. "
-                     "Software: das Profil ist abgeschaltet, Sondertasten arbeiten dann nur mit Grundbelegung.")
+                help=tr("Gerätespeicher: Tastenbelegung und DPI-Stufen aus dem Mausprofil gelten. "
+                     "Software: das Profil ist abgeschaltet, Sondertasten arbeiten dann nur mit Grundbelegung."))
     ]  # fmt: skip
 
 
-ZONES = {1: "Hauptzone", 2: "Logo", 3: "links", 4: "rechts", 5: "gesamt"}
+ZONES = {1: tr("Hauptzone"), 2: tr("Logo"), 3: tr("links"), 4: tr("rechts"), 5: tr("gesamt")}
 
 
 def leds(d: Dev) -> list[Control]:
@@ -228,7 +229,7 @@ def leds(d: Dev) -> list[Control]:
         ids = [e for e in slots if e in effects.EFFECTS]
         if ids:
             out.append(
-                Control(f"led.{zone}", f"LED {ZONES.get(location, f'Zone {zone + 1}')}", "Beleuchtung", "effect",
+                Control(f"led.{zone}", f"LED {ZONES.get(location, f'Zone {zone + 1}')}", tr("Beleuchtung"), "effect",
                         write, choices=effects.describe(ids))
             )  # fmt: skip
     return out
@@ -261,14 +262,14 @@ def brightness(d: Dev) -> list[Control]:
                 return
         d.call(0x8040, 2, struct.pack(">H", v))
 
-    return [Control("brightness", "Helligkeit", "Beleuchtung", "range", write, read, 0 if on_off else lo, hi, 1, "%" if hi == 100 else "")]
+    return [Control("brightness", tr("Helligkeit"), tr("Beleuchtung"), "range", write, read, 0 if on_off else lo, hi, 1, "%" if hi == 100 else "")]
 
 
 def gkeys(d: Dev) -> list[Control]:
     return [
-        Control("gkeys", "G-Tasten über GearTux", "Allgemein", "toggle",
+        Control("gkeys", tr("G-Tasten über GearTux"), tr("Allgemein"), "toggle",
                 lambda v: void(d.call(0x8010, 2, 1 if v else 0)),
-                help="Leitet die G-Tasten an GearTux um. Nötig für eigene Belegungen und den Tastentest.")
+                help=tr("Leitet die G-Tasten an GearTux um. Nötig für eigene Belegungen und den Tastentest."))
     ]  # fmt: skip
 
 
@@ -286,13 +287,13 @@ def _bit_toggle(d: Dev, cid: str, label: str, group: str, fid: int, byte: int, m
 
 def wheel(d: Dev) -> list[Control]:
     return [
-        _bit_toggle(d, "wheel_invert", "Mausrad umkehren", "Mausrad", 0x2121, 0, 4, 1),
-        _bit_toggle(d, "wheel_hires", "Hochauflösendes Scrollen", "Mausrad", 0x2121, 0, 2, 1),
+        _bit_toggle(d, "wheel_invert", tr("Mausrad umkehren"), tr("Mausrad"), 0x2121, 0, 4, 1),
+        _bit_toggle(d, "wheel_hires", tr("Hochauflösendes Scrollen"), tr("Mausrad"), 0x2121, 0, 2, 1),
     ]
 
 
 def thumbwheel(d: Dev) -> list[Control]:
-    return [_bit_toggle(d, "thumb_invert", "Daumenrad umkehren", "Mausrad", 0x2150, 1, 1, 2)]
+    return [_bit_toggle(d, "thumb_invert", tr("Daumenrad umkehren"), tr("Mausrad"), 0x2150, 1, 1, 2)]
 
 
 def smartshift(d: Dev) -> list[Control]:
@@ -302,27 +303,27 @@ def smartshift(d: Dev) -> list[Control]:
         d.call(fid, wr, 0, 255 if v >= 50 else v)
 
     return [
-        Control("smartshift", "Freilauf-Schwelle", "Mausrad", "range", write,
+        Control("smartshift", tr("Freilauf-Schwelle"), tr("Mausrad"), "range", write,
                 lambda: min(max(d.call(fid, rd)[1], 1), 50), 1, 50,
-                help="Ab welcher Drehgeschwindigkeit das Rad in den Freilauf wechselt. 50 = immer gerastert.")
+                help=tr("Ab welcher Drehgeschwindigkeit das Rad in den Freilauf wechselt. 50 = immer gerastert."))
     ]  # fmt: skip
 
 
 def fn_swap(d: Dev) -> list[Control]:
     if d.has(0x40A3):
-        return [Control("fn_swap", "F-Tasten ohne Fn", "Allgemein", "toggle",
+        return [Control("fn_swap", tr("F-Tasten ohne Fn"), tr("Allgemein"), "toggle",
                         lambda v: void(d.call(0x40A3, 1, 0xFF, int(v))),
                         lambda: bool(d.call(0x40A3, 0, 0xFF)[1] & 1))]  # fmt: skip
     fid = 0x40A2 if d.has(0x40A2) else 0x40A0
-    return [Control("fn_swap", "F-Tasten ohne Fn", "Allgemein", "toggle",
+    return [Control("fn_swap", tr("F-Tasten ohne Fn"), tr("Allgemein"), "toggle",
                     lambda v: void(d.call(fid, 1, int(v))), lambda: bool(d.call(fid, 0)[0] & 1))]  # fmt: skip
 
 
 def sidetone(d: Dev) -> list[Control]:
     return [
-        Control("sidetone", "Mithörton", "Audio", "range", lambda v: void(d.call(0x8300, 1, v)),
+        Control("sidetone", tr("Mithörton"), tr("Audio"), "range", lambda v: void(d.call(0x8300, 1, v)),
                 lambda: d.call(0x8300, 0)[0], 0, 100, 1, "%",
-                help="Mithören: wie laut du deine eigene Stimme im Headset hörst.")
+                help=tr("Mithören: wie laut du deine eigene Stimme im Headset hörst."))
     ]  # fmt: skip
 
 
@@ -334,7 +335,7 @@ def equalizer(d: Dev) -> list[Control]:
         r = d.call(0x8310, 1, len(freqs))
         freqs += [_u16(r, 1 + 2 * i) for i in range(min(7, count - len(freqs)))]
     return [
-        Control("equalizer", "Equalizer", "Audio", "eq",
+        Control("equalizer", tr("Equalizer"), tr("Audio"), "eq",
                 lambda v: void(d.call(0x8310, 3, 2, struct.pack(f"{count}b", *v))),
                 lambda: list(struct.unpack(f"{count}b", d.call(0x8310, 2, 0)[:count])),
                 lo, hi, 1, "dB", bands=freqs)
@@ -348,8 +349,8 @@ def adc_power(d: Dev) -> list[Control]:
 
 
 def _sleep(write: Callable[[int], None], read: Callable[[], int]) -> Control:
-    return Control("auto_off", "Automatisch ausschalten", "Energie", "range", write, read, 0, 255, 1, "min",
-                   help="0 = nie.")  # fmt: skip
+    return Control("auto_off", tr("Automatisch ausschalten"), tr("Energie"), "range", write, read, 0, 255, 1, "min",
+                   help=tr("0 = nie."))  # fmt: skip
 
 
 def c_sidetone(d: Dev) -> list[Control]:
@@ -365,7 +366,7 @@ def c_sidetone(d: Dev) -> list[Control]:
         raw = round(v * (steps - 1) / 100)
         d.call(0x0604, 1, bytes([1, 0xFF, raw]) if v2 else bytes([1, raw]))
 
-    return [Control("sidetone", "Mithörton", "Audio", "range", write,
+    return [Control("sidetone", tr("Mithörton"), tr("Audio"), "range", write,
                     lambda: round(d.call(0x0604, 0)[3 if v2 else 2] * 100 / (steps - 1)), 0, 100, 1, "%")]  # fmt: skip
 
 
@@ -373,13 +374,13 @@ def c_mic_gain(d: Dev) -> list[Control]:
     lo, hi = struct.unpack("bb", d.call(0x0611, 0)[:2])
     if hi <= lo:
         return []
-    return [Control("mic_gain", "Mikrofonpegel", "Audio", "range",
+    return [Control("mic_gain", tr("Mikrofonpegel"), tr("Audio"), "range",
                     lambda v: void(d.call(0x0611, 2, struct.pack("b", v))),
                     lambda: struct.unpack("b", d.call(0x0611, 1)[:1])[0], lo, hi, 1, "dB")]  # fmt: skip
 
 
 def c_mic_mute(d: Dev) -> list[Control]:
-    return [Control("mic_mute", "Mikrofon stumm", "Audio", "toggle", lambda v: void(d.call(0x0601, 2, int(v))),
+    return [Control("mic_mute", tr("Mikrofon stumm"), tr("Audio"), "toggle", lambda v: void(d.call(0x0601, 2, int(v))),
                     lambda: bool(d.call(0x0601, 1)[0]), persist=False)]  # fmt: skip
 
 
@@ -459,7 +460,7 @@ def battery(d: Dev) -> dict | None:
         if d.has(0x1F20):
             r = d.call(0x1F20, 0)
             if not r[2] & 1:
-                raise DeviceOffline("Headset ausgeschaltet")
+                raise DeviceOffline(tr("Headset ausgeschaltet"))
             return {"percent": millivolt_to_percent(_u16(r)), "charging": bool(r[2] & 2)}
     except (HidppError, IndexError) as e:
         log.debug("Akku nicht lesbar: %s", e)
