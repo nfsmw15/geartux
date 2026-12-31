@@ -69,6 +69,22 @@ def info_icon(color: str = "#dfe5ec") -> QIcon:
     return QIcon(pix)
 
 
+def speaker_icon(color: str = "#dfe5ec") -> QIcon:
+    pix = QPixmap(96, 96)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    box = QPainterPath(QPointF(10, 34))
+    for x, y in ((26, 34), (48, 14), (48, 82), (26, 62), (10, 62)):
+        box.lineTo(x, y)
+    p.fillPath(box, QColor(color))
+    p.setPen(QPen(QColor(color), 8, cap=Qt.PenCapStyle.RoundCap))
+    for r in (14, 30):
+        p.drawArc(QRectF(52 - r, 48 - r, 2 * r, 2 * r), -50 * 16, 100 * 16)
+    p.end()
+    return QIcon(pix)
+
+
 def clear(layout: Any) -> None:
     while item := layout.takeAt(0):
         if w := item.widget():

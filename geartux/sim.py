@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from . import config, macros, mic, space, vault
+from . import config, macros, mic, sound, space, vault
 from .hidraw import HidrawInfo
 from .manager import Manager
 from .onboard import seal
@@ -494,6 +494,7 @@ def demo_manager(conf: config.Config) -> Manager:
         find_space=puck.connect,
         mic_audio=SimMicAudio,
         secrets=vault.Memory(),
+        audio=sound.Demo,
     )
     threading.Thread(target=demo_keys, daemon=True).start()
     return m

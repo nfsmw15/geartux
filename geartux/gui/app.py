@@ -42,7 +42,8 @@ from .notify import Notifier
 from .overlay import OverlayProcess
 from .pages import DisplayPage, KeysPage, Page, ProfilePage, SettingsPage, TestPage
 from .preferences import PreferencesPage, can_hide_from_taskbar
-from .widgets import KeyRecorder, gear_icon, info_icon, text_label
+from .sound import SoundPage
+from .widgets import KeyRecorder, gear_icon, info_icon, speaker_icon, text_label
 
 STYLE = """
 * { font-size: 14px; }
@@ -228,6 +229,12 @@ class Window(QMainWindow):
         self.other = text_label("", "other")
         s.addWidget(self.issues)
         s.addWidget(self.other)
+        self.sound_button = QPushButton(speaker_icon(), tr(" Ton"))
+        self.sound_button.setObjectName("sidebutton")
+        self.sound_button.setIconSize(QSize(20, 20))
+        self.sound_button.setCheckable(True)
+        self.sound_button.clicked.connect(self._show_sound)
+        s.addWidget(self.sound_button)
         self.prefs_button = QPushButton(gear_icon(), tr(" Einstellungen"))
         self.prefs_button.setObjectName("sidebutton")
         self.prefs_button.setIconSize(QSize(20, 20))
@@ -253,6 +260,8 @@ class Window(QMainWindow):
         self.about_page.found.connect(self._update_found)
         self.about_page.installed.connect(lambda: self._check_update(installed=True))
         self.stack.addWidget(self.about_page)
+        self.sound_page = SoundPage(api)
+        self.stack.addWidget(self.sound_page)
         if not demo:
             self.about_page.start()
         self.toast = text_label("", "toast")
@@ -366,6 +375,10 @@ class Window(QMainWindow):
         self.about_page.refresh()
         self._show_side(self.about_page)
 
+    def _show_sound(self) -> None:
+        self.sound_page.refresh()
+        self._show_side(self.sound_page)
+
     def _show_prefs(self) -> None:
         self.prefs_page.refresh()
         self._show_side(self.prefs_page)
@@ -379,6 +392,7 @@ class Window(QMainWindow):
         self.list.blockSignals(False)
         self.prefs_button.setChecked(page is self.prefs_page)
         self.about_button.setChecked(page is self.about_page)
+        self.sound_button.setChecked(page is self.sound_page)
         self.stack.setCurrentWidget(page)
 
     def showEvent(self, e: Any) -> None:
@@ -473,7 +487,7 @@ class Window(QMainWindow):
         self.other.setText(tr("Erkannt, aber nicht steuerbar:\n") + "\n".join(st["unsupported"]))
         self.other.setVisible(bool(st["unsupported"]))
         self.about_page.set_devices(st["devices"])
-        if self.stack.currentWidget() in (self.prefs_page, self.about_page):
+        if self.stack.currentWidget() in (self.prefs_page, self.about_page, self.sound_page):
             pass  # die Seite bleibt offen, auch wenn sich Geräte ändern
         elif ids:
             self.list.setCurrentRow(ids.index(current) if current in ids else 0)
@@ -520,6 +534,7 @@ class Window(QMainWindow):
         old = self.stack.currentWidget()
         self.prefs_button.setChecked(False)
         self.about_button.setChecked(False)
+        self.sound_button.setChecked(False)
         if old is v:
             return
         if isinstance(old, DeviceView):

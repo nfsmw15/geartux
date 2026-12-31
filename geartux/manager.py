@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config as cfg
-from . import controls, g19, lcd, macros, mic, mumble, online, space, teamspeak, teamspeak6, tools, vault
+from . import controls, g19, lcd, macros, mic, mumble, online, sound, space, teamspeak, teamspeak6, tools, vault
 from .focus import Watcher, app_name, candidates, enable_gnome_extension, running
 from .hidpp import CenturionDevice, Channel, DeviceOffline, FeatureDevice, HidppError, NotSupported
 from .hidraw import HidrawInfo, HidrawTransport, Transport, enumerate_hidraw
@@ -124,12 +124,14 @@ class Manager:
         find_space: Callable[[], space.Client | None] = space.connect,
         mic_audio: Callable[[int, mic.Listener], mic.Audio] = mic.PulseAudio,
         secrets: Any = None,
+        audio: type[sound.Sound] = sound.Sound,
     ):
         self.config = config
         self.vault = secrets or vault.Vault()
         self._vault_wake, self._vault_idle = threading.Event(), threading.Event()
         self.vault_state = ""  # "", "locked" oder "missing"
         self.emit = emit
+        self.sound = audio(config.data.get("sound", {}), self._keep_sound, cfg.state_dir() / "sound")
         self.engine = engine or macros.MacroEngine()
         self._enumerate, self._open, self._find_g19 = enumerate_nodes, open_node, find_g19
         self._lock = threading.RLock()  # schützt Geräteliste und Konfiguration
@@ -157,6 +159,20 @@ class Manager:
             threading.Thread(target=self._ticker, name="ticker", daemon=True),
             threading.Thread(target=self._vault_loop, name="vault", daemon=True),
         ]
+
+    # -- Ton ---------------------------------------------------------------------------------
+    def _keep_sound(self, values: dict) -> None:
+        with self._lock:
+            self.config.data["sound"] = dict(values)
+            self.config.save()
+
+    def sound_config(self, changes: dict | None = None) -> dict:
+        if changes:
+            self.sound.change(changes)
+        return self.sound.state()
+
+    def sound_test(self, part: str) -> None:
+        self.sound.test(part, lambda text, done: self.emit({"event": "sound_test", "part": part, "text": text, "done": done}))
 
     # -- Schlüsselbund -----------------------------------------------------------------------
     def _vault_loop(self) -> None:
@@ -219,10 +235,12 @@ class Manager:
     def start(self) -> None:
         for t in self._threads:
             t.start()
+        self.sound.start()
 
     def stop(self) -> None:
         self._stop.set()
         self._vault_wake.set()
+        self.sound.close()
         if self.watcher:
             self.watcher.stop()
         self._tasks.put(None)

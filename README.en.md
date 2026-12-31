@@ -29,6 +29,10 @@ already included.
 
 Every device has a test tab that shows key presses and can cycle through the LEDs.
 
+**Microphone filter and surround sound:** work with any headset, whatever the brand. The filter reduces noise and keyboard
+clatter and evens out the volume; surround turns 7.1 or 5.1 into sound for headphones. Both are under "Sound" and run on
+PipeWire. Plain PulseAudio is supported too but hasn't been tested on a real system yet.
+
 ### Tried with
 
 G19, G502, PRO X Wireless, M720 and SpaceMouse Pro. Other devices should work if they speak HID++ 2.0. Reports are welcome,
@@ -37,7 +41,7 @@ ideally with the output of `geartux list`.
 ### Doesn't work
 
 G13, G15, G510, old HID++ 1.0 mice, per-key colours, button mapping on the MX series and the PRO X 2 equaliser. Headsets on
-a 3.5 mm jack have nothing to configure.
+a 3.5 mm jack only get the microphone filter and surround sound.
 
 ## The G19 display
 

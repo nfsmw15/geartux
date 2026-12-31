@@ -22,6 +22,10 @@ wird der Speicher gesichert.
 **G Pro X und andere HID++-Headsets:** Mithörton, Equalizer, Akkustand und Abschaltzeit, je nach Modell. Beim PRO X Wireless
 sieht man auch, ob das Mikrofon stumm ist.
 
+**Mikrofonfilter und Raumklang:** mit jedem Headset, auch von anderen Herstellern. Der Filter mindert Rauschen und
+Tastaturklappern und gleicht die Lautstärke an, der Raumklang macht aus 7.1 oder 5.1 Ton für Kopfhörer. Beides steht unter
+„Ton“, läuft mit PipeWire und ist für reines PulseAudio vorbereitet. Dort ist es noch nicht auf einem echten System getestet.
+
 **G915 und ähnliche Tastaturen:** G-Tasten und LED-Effekte je Zone.
 
 **SpaceMouse Pro und andere 3Dconnexion-Geräte:** Geschwindigkeit und Richtung je Achse, Totzone, Tasten und LED.
@@ -40,7 +44,7 @@ Rückmeldungen dazu sind willkommen, am besten mit der Ausgabe von `geartux list
 ### Geht nicht
 
 G13, G15, G510, alte Mäuse mit HID++ 1.0, Farben einzelner Tasten, Tastenbelegung der MX-Reihe und der Equalizer der PRO X 2.
-Headsets am Klinkenstecker haben nichts, was sich einstellen ließe.
+Bei Headsets am Klinkenstecker gehen nur Mikrofonfilter und Raumklang.
 
 ## Das Display der G19
 

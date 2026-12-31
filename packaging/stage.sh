@@ -10,6 +10,7 @@ mkdir -p "$app"
 done
 # Erweiterung für Mumble, GearTux legt sie bei Bedarf in dessen persönlichen Ordner
 sh "$src/mumble-plugin/build.sh" "$app/geartux" || echo "Ohne C++-Compiler und Qt-5-Entwicklungsdateien geht Mumble nur eingeschränkt." >&2
+sh "$src/sound-plugin/build.sh" "$app/geartux" || echo "Ohne C-Compiler fehlt der Mikrofonfilter." >&2
 chmod 644 "$app/geartux/"*.so 2>/dev/null || true
 install -Dm755 "$src/data/geartux.sh" "$to/usr/bin/geartux"
 install -Dm755 "$src/data/install-update" "$app/install-update"

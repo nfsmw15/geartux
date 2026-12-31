@@ -9,6 +9,7 @@ umask 022
 chmod 755 "$root"
 sh packaging/stage.sh "$root"
 [ -e "$root/usr/share/geartux/geartux/mumble-qt5-$(uname -m).so" ] || { echo "Zum Bauen fehlen g++, pkg-config oder qtbase5-dev." >&2; exit 1; }
+[ -e "$root/usr/share/geartux/geartux/voice-$(uname -m).so" ] || { echo "Der Mikrofonfilter wurde nicht gebaut." >&2; exit 1; }
 install -Dm644 LICENSE "$root/usr/share/doc/geartux/copyright"
 { echo; echo "mumble-plugin/MumblePlugin.h:"; cat mumble-plugin/LICENSE.mumble; } >> "$root/usr/share/doc/geartux/copyright"
 install -Dm644 README.md "$root/usr/share/doc/geartux/README.md"

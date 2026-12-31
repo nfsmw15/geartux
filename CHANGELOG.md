@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.11.0
+
+- Neue Seite „Ton“ für jedes Headset und Mikrofon, auch ohne Logitech
+- Mikrofonfilter: mindert Rauschen und Tastaturklappern, gleicht die Lautstärke an und entfernt Brummen. Mit „Aufnehmen und anhören“ hört man, was die anderen hören
+- Virtueller 7.1-Raumklang über Kopfhörer, mit Test aus allen Richtungen
+- New "Sound" page: microphone filter and virtual surround for any headset
+
 ## 0.10.2
 
 - Hinweise auf neue Versionen und schwache Akkus erscheinen jetzt als normale Meldung des Desktops, auch ohne Symbol im Infobereich. Ein Klick auf die Meldung öffnet GearTux

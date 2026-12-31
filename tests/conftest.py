@@ -4,7 +4,7 @@ import pytest
 
 os.environ["GEARTUX_LANG"] = "de"  # vor dem Laden von geartux, die Texte stehen danach fest
 
-from geartux import macros, sim, update, vault
+from geartux import macros, sim, sound, update, vault
 from geartux.config import Config
 from geartux.manager import Manager
 
@@ -54,6 +54,7 @@ def rig(tmp_path):
                     lambda: self.space.connect() if self.space else None,
                 self.open_mic,
                 self.vault,
+                sound.Demo,
             )
             self.m.start()
             return self.m
