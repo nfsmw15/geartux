@@ -907,7 +907,7 @@ class DisplayPage(Page):
         box, lay = section("TeamSpeak")
         lay.addWidget(text_label(tr("Meldungen oben auf dem Display, egal welche Seite gerade zu sehen ist. Sie kommen, solange die Seite "
                                     "TeamSpeak 3 oder 6 oben eingeschaltet ist."), "hint"))  # fmt: skip
-        for key, label in (("ts_moves", tr("Wenn jemand deinen Raum betritt oder verlässt")), ("ts_chat", tr("Bei Chatnachrichten"))):
+        for key, label in (("ts_moves", tr("Wenn jemand deinen Raum betritt oder verlässt")), ("ts_chat", tr("Bei Chatnachrichten und wenn dich jemand anstupst"))):
             b = QCheckBox(label)
             b.setChecked(c[key])
             b.toggled.connect(lambda on, key=key: self._send(**{key: on}))
@@ -1281,15 +1281,6 @@ class TestPage(Page):
             row.addWidget(self.lcd_text, 1)
             lay.addLayout(row)
             self.lay.addWidget(box)
-            box, lay = section(tr("Logitech-Logo"))
-            row = QHBoxLayout()
-            self.logo_button = QPushButton(tr("Display neu starten"))
-            self.logo_button.clicked.connect(self._logo)
-            self.logo_text = text_label(tr("GearTux lässt das Display 12 Sekunden los. Achte darauf, ob das Logitech-Logo erscheint oder das letzte Bild stehen bleibt."), "hint")
-            row.addWidget(self.logo_button)
-            row.addWidget(self.logo_text, 1)
-            lay.addLayout(row)
-            self.lay.addWidget(box)
             box, lay = section(tr("Displaytasten zählen"))
             row = QHBoxLayout()
             self.count_button = QPushButton(tr("Zähltest starten"))
@@ -1420,14 +1411,6 @@ class TestPage(Page):
         for w, k, v in self.expected:
             if k == kind and v in (None, value):
                 mark(w, "ok")
-
-    def _logo(self) -> None:
-        self.logo_button.setEnabled(False)
-        QTimer.singleShot(15000, self._logo_done)
-        self.api.call("lcd_logo_test", None, self.logo_text.setText)
-
-    def _logo_done(self) -> None:
-        self.logo_button.setEnabled(True)
 
     def _count_keys(self) -> None:
         self.count_button.setEnabled(False)

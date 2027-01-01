@@ -294,8 +294,7 @@ class G19:
         for q in self._pressed.values():
             q.put(None)
 
-    def close(self, reset: bool = False) -> None:
-        """reset: danach wie frisch eingesteckt, die Tastatur meldet sich dann neu an."""
+    def close(self) -> None:
         import usb.core
         import usb.util
 
@@ -313,11 +312,6 @@ class G19:
                 self._usb.attach_kernel_driver(i)
             except usb.core.USBError:
                 pass
-        if reset:
-            try:
-                self._usb.reset()
-            except usb.core.USBError as e:
-                log.info("G19: Neustart nicht möglich: %s", e)
         usb.util.dispose_resources(self._usb)
 
 

@@ -60,7 +60,7 @@ Mit Links und Rechts wechselt man die Seite, Hoch, Runter und OK bedienen sie.
 - **Proxmox:** Knoten, VMs, Container, Speicher und Sicherungen. GearTux liest nur, ein API-Token mit der Rolle PVEAuditor
   genügt. Dazu die Temperatur der Laufwerke. Die der CPU gibt es,
   wenn die Proxmox-Oberfläche um eine Temperaturanzeige erweitert ist oder auf dem Knoten `prometheus-node-exporter` läuft.
-- **Meldungen aus TeamSpeak:** wer deinen Raum betritt oder verlässt, dazu Chatnachrichten. Beides lässt sich abschalten.
+- **Meldungen aus TeamSpeak:** wer deinen Raum betritt oder verlässt, dazu Chatnachrichten und Anstupser. Beides lässt sich abschalten.
 - **TeamSpeak 3:** Leute im Raum, stumm schalten, Raum wechseln. Das Addon ClientQuery muss an sein.
 - **TeamSpeak 6:** Leute anzeigen und stumm schalten. „Remote Apps“ einschalten und GearTux erlauben. Zum Stummschalten
   einmalig in den Tastenbelegungen von TeamSpeak eine Aktion anlegen und statt einer Taste den Menüpunkt am Display

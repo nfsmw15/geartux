@@ -57,6 +57,7 @@ class SoundPage(QScrollArea):
         rows.addWidget(text_label(tr("Hast du in TeamSpeak, Mumble oder Discord ein bestimmtes Mikrofon eingestellt, wähle dort „GearTux Mikrofon“ "
                                      "und schalte die Rauschunterdrückung des Programms aus. Zweimal filtern klingt blechern."), "hint"))  # fmt: skip
         self._test_row(rows, "mic", tr("Aufnehmen und anhören"))
+        rows.addWidget(text_label(tr("Ist der Filter an, hörst du die Aufnahme zweimal: erst ohne, dann mit Filter."), "hint"))
         inner.addWidget(card)
 
         card, rows = section(tr("Raumklang"))
@@ -135,8 +136,8 @@ class SoundPage(QScrollArea):
                 w.setCurrentIndex(w.findData(v[key]))
         for part, b in self.tests.items():
             error = v["errors"].get(part, "")
-            b.setEnabled(v[part] and not error and not self.testing)
-            if error or not v[part]:
+            b.setEnabled((v[part] or part == "mic" and bool(v["sources"])) and not error and not self.testing)
+            if error or part == "surround" and not v[part]:
                 self.status[part].setText(error)
 
     def _test(self, part: str) -> None:

@@ -197,7 +197,7 @@ def test_sound_page(win):  # noqa: F811
     win.sound_button.click()
     page = win.sound_page
     until(lambda: page.values)
-    assert win.stack.currentWidget() is page and not page.tests["mic"].isEnabled()
+    assert win.stack.currentWidget() is page and page.tests["mic"].isEnabled() and not page.tests["surround"].isEnabled()
     page.checks["mic"].click()
     until(lambda: page.tests["mic"].isEnabled())
     page.noise.setValue(35)

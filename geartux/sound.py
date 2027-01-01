@@ -180,7 +180,7 @@ class Sound:
 
     # -- Ein Teil ----------------------------------------------------------------------------
     def _apply(self, part: str) -> None:
-        what, name, setting = ("sources", MIC, "mic_source") if part == "mic" else ("sinks", SURROUND, "surround_sink")
+        what, name = ("sources", MIC) if part == "mic" else ("sinks", SURROUND)
         kind = "source" if part == "mic" else "sink"
         if not self.c[part]:
             if part in self._running:
@@ -189,10 +189,7 @@ class Sound:
                 self._end(part)
             return
         i = info()
-        real, now = [d["name"] for d in devices(what)], i.get(f"Default {kind.capitalize()}", "")
-        target = next((n for n in (self.c[setting], now, self.c[f"{part}_before"]) if n in real), real[0] if real else "")
-        if not target:
-            raise Problem(tr("Kein Mikrofon gefunden") if part == "mic" else tr("Kein Ausgang gefunden"))
+        target, now = self._target(part, i), i.get(f"Default {kind.capitalize()}", "")
         pipewire = "PipeWire" in i.get("Server Name", "") and bool(shutil.which("pipewire"))
         settings = tuple(self.c[k] for k in FILTER) if part == "mic" else ()
         handle, used = self._running.get(part, (None, ()))
@@ -212,10 +209,19 @@ class Sound:
         self._running[part] = (handle, (pipewire, i.get("Cookie"), target, settings))
         self._wait_for(part, what, name)
         if self.c[f"{part}_default"] and (first or now == name):
-            if now in real and now != self.c[f"{part}_before"]:
+            if now and now != name and now != self.c[f"{part}_before"]:
                 self.c[f"{part}_before"] = now
                 self._store(self.c)
             pactl(f"set-default-{kind}", name)
+
+    def _target(self, part: str, i: dict[str, str]) -> str:
+        """Das echte Gerät: das gewählte, sonst der Standard, sonst das vorige oder irgendeines."""
+        what, setting, default = ("sources", "mic_source", "Default Source") if part == "mic" else ("sinks", "surround_sink", "Default Sink")
+        real = [d["name"] for d in devices(what)]
+        target = next((n for n in (self.c[setting], i.get(default), self.c[f"{part}_before"]) if n in real), real[0] if real else "")
+        if not target:
+            raise Problem(tr("Kein Mikrofon gefunden") if part == "mic" else tr("Kein Ausgang gefunden"))
+        return target
 
     def _wait_for(self, part: str, what: str, name: str) -> None:
         end = time.monotonic() + 5
@@ -307,32 +313,46 @@ class Sound:
         return {**self.c, "sources": sources, "sinks": sinks, "errors": dict(self.errors)}
 
     def test(self, part: str, say: Callable[[str, bool], None]) -> None:
-        """mic: fünf Sekunden aufnehmen und abspielen. surround: ein Rauschen reihum aus jeder Richtung."""
-        if part not in self._running:
+        """mic: fünf Sekunden aufnehmen und abspielen, ist der Filter an, erst ohne und dann mit ihm. surround: ein Rauschen reihum aus jeder Richtung."""
+        if part == "surround" and part not in self._running:
             raise ValueError(tr("Erst einschalten, dann testen"))
 
         def run() -> None:
             try:
                 self._test_mic(say) if part == "mic" else self._test_surround(say)
                 say(tr("Fertig."), True)
-            except (OSError, subprocess.SubprocessError) as e:
+            except (Problem, OSError, subprocess.SubprocessError) as e:
                 log.info("Test: %s", e)
                 say(tr("Der Test hat nicht geklappt."), True)
 
         threading.Thread(target=run, daemon=True).start()
 
     def _test_mic(self, say: Callable[[str, bool], None]) -> None:
-        path = self.folder / "test.wav"
+        self.folder.mkdir(parents=True, exist_ok=True)
+        takes = [(self._target("mic", info()), self.folder / "test-ohne.wav", tr("Ohne Filter"))]
+        if "mic" in self._running:
+            takes.append((MIC, self.folder / "test-mit.wav", tr("Mit Filter, so hören dich die anderen")))
+        recorders: list[subprocess.Popen[bytes]] = []
         try:
-            with subprocess.Popen(["parecord", "-d", MIC, "--file-format=wav", "--channels=1", "--latency-msec=30", str(path)]) as p:
-                for left in range(5, 0, -1):
-                    say(tr("Sprich jetzt … noch {} s", left), False)
-                    time.sleep(1)
+            for source, path, _ in takes:
+                recorders.append(subprocess.Popen(["parecord", "-d", source, "--file-format=wav", "--channels=1", "--latency-msec=30", str(path)]))
+            for left in range(5, 0, -1):
+                say(tr("Sprich jetzt … noch {} s", left), False)
+                time.sleep(1)
+            for p in recorders:
                 p.terminate()
-            say(tr("So hören dich die anderen."), False)
-            subprocess.run(["paplay", str(path)], timeout=15, check=True)
+                p.wait(5)
+            for _, path, text in takes:
+                say(text, False)
+                subprocess.run(["paplay", str(path)], timeout=15, check=True)
+                time.sleep(0.5)
         finally:
-            path.unlink(missing_ok=True)  # Aufnahmen bleiben nicht liegen
+            for p in recorders:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+            for _, path, _text in takes:
+                path.unlink(missing_ok=True)  # Aufnahmen bleiben nicht liegen
 
     def _test_surround(self, say: Callable[[str, bool], None]) -> None:
         path, names = self.folder / "rundum.wav", list(hrir.SPEAKERS)

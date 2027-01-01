@@ -1,10 +1,10 @@
-"""Meldungen auf dem Display, Temperaturen und der Neustart des Displays."""
+"""Meldungen auf dem Display, Temperaturen und das Loslassen beim Beenden."""
 
 import http.server
 import threading
 import time
 
-from geartux import exporter, lcd, notices, sim
+from geartux import exporter, lcd, notices, sim, teamspeak6
 from geartux.sim import wait_for
 
 
@@ -86,14 +86,30 @@ def test_temperatures():
     assert time.monotonic() - start < 0.2
 
 
-def test_logo_test(rig):
+def test_exit_releases_keyboard(rig):
     rig.g19 = usb = sim.SimG19()
     m = rig.start()
     rig.wait_device("G19")
     assert wait_for(lambda: usb.frame)
-    m.lcd_logo_test(pause=1.5)
-    assert wait_for(lambda: usb.resets == 1)
-    assert usb.frame == b"" and m.g19 is None
-    time.sleep(0.8)
-    assert usb.frame == b""  # niemand malt, sonst wäre das Logo gleich wieder weg
-    assert wait_for(lambda: m.g19 and usb.frame, 8)
+    m.stop()
+    usb.frame = b""
+    time.sleep(0.3)
+    assert usb.frame == b"" and usb.kernel[0]  # niemand malt mehr, die Tasten gehören wieder dem System
+
+
+def test_poke():
+    wanted, shown = {"chat"}, []
+    w = notices.Watcher(None, lambda: wanted, lambda *a: shown.append(a))
+    w._chat("Anna", "Komm mal", "poke")
+    w._chat("Anna", "", "poke")
+    w._chat("Anna", "", "")
+    w._chat("Anna", "Hallo", "private")
+    assert shown == [("Anna stupst dich an", "Komm mal"), ("Anna stupst dich an", "Ohne Nachricht"), ("Anna (privat)", "Hallo")]
+    wanted.clear()
+    w._chat("Anna", "Komm mal", "poke")
+    assert len(shown) == 3
+    client = teamspeak6.TeamSpeak6()
+    client._state = teamspeak6.State({})
+    for kind, message in (("textMessage", "Hallo"), ("clientPoked", ""), ("somethingElse", "nichts")):
+        client._message({"type": kind, "payload": {"connectionId": 1, "message": message, "targetMode": 1, "invoker": {"id": 7, "nickname": "Anna"}}}, "")
+    assert list(client._messages) == [("Anna", "Hallo", "private"), ("Anna", "", "poke")]

@@ -62,7 +62,7 @@ class Server:
             "onboard_activate": m.onboard_activate, "onboard_backup": m.onboard_backup,
             "onboard_restore": m.onboard_restore, "lcd_config": m.lcd_config, "lcd_preview": m.lcd_preview,
             "online_check": m.online_check, "ha_list": m.ha_list, "voice": m.voice, "sound": m.sound_config, "sound_test": m.sound_test,
-            "led_test": m.led_test, "lcd_brightness_test": m.lcd_brightness_test, "lcd_key_count": m.lcd_key_count, "lcd_logo_test": m.lcd_logo_test, "focus": m.report_focus, "apps": m.apps, "add_program": m.add_program,
+            "led_test": m.led_test, "lcd_brightness_test": m.lcd_brightness_test, "lcd_key_count": m.lcd_key_count, "focus": m.report_focus, "apps": m.apps, "add_program": m.add_program,
             "remove_program": m.remove_program, "pin_program": m.pin_program,
             "reset_program_settings": m.reset_program_settings,
         }  # fmt: skip

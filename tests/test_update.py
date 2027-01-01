@@ -132,16 +132,6 @@ def test_helper_rejects(tmp_path):
     assert run(deb, "")[0] == 3
 
 
-def test_logo_button(win):  # noqa: F811
-    from test_gui import open_tab
-
-    page = open_tab(win, "G19", "Test")
-    page.logo_button.click()
-    assert not page.logo_button.isEnabled()
-    page._logo_done()
-    assert page.logo_button.isEnabled()
-
-
 def test_desktop_notification(win, monkeypatch):  # noqa: F811
     shown = []
     monkeypatch.setattr(win.notifier, "show", lambda *a: shown.append(a) or True)

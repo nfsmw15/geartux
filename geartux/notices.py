@@ -1,4 +1,4 @@
-"""Meldungen aus TeamSpeak fürs Display: wer den eigenen Raum betritt oder verlässt, dazu Chatnachrichten."""
+"""Meldungen aus TeamSpeak fürs Display: wer den eigenen Raum betritt oder verlässt, dazu Chatnachrichten und Anstupser."""
 
 from __future__ import annotations
 
@@ -75,6 +75,11 @@ class Watcher:
         if lines and "moves" in self._wanted():
             self._show(v["channel"], ", ".join(lines))
 
-    def _chat(self, name: str, text: str, private: bool) -> None:
-        if "chat" in self._wanted() and (text := plain(text)):
-            self._show(tr("{} (privat)", plain(name)) if private else plain(name), text)
+    def _chat(self, name: str, text: str, kind: str) -> None:
+        if "chat" not in self._wanted():
+            return
+        text, name = plain(text), plain(name)
+        if kind == "poke":
+            self._show(tr("{} stupst dich an", name), text or tr("Ohne Nachricht"))
+        elif text:
+            self._show(tr("{} (privat)", name) if kind else name, text)

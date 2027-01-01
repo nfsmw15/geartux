@@ -56,7 +56,7 @@ Left and right switch pages; up, down and OK control the current one.
   gates are display-only on purpose.
 - **Proxmox:** nodes, VMs, containers, storage and backups. Read-only, an API token with the PVEAuditor role is enough.
   Drive temperatures are included. The CPU temperature needs a sensor add-on for the Proxmox interface, or `prometheus-node-exporter` on the node.
-- **TeamSpeak messages:** who joins or leaves your channel, plus chat messages. Both can be turned off.
+- **TeamSpeak messages:** who joins or leaves your channel, plus chat messages and pokes. Both can be turned off.
 - **TeamSpeak 3:** people in your channel, mute, switch channels. Needs the ClientQuery addon.
 - **TeamSpeak 6:** people and mute. Turn on "Remote Apps" and allow GearTux. To mute, add an action once in TeamSpeak's key
   bindings and press the menu entry on the display instead of a key. Switching channels isn't possible, the API doesn't

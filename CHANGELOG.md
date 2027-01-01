@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.11.1
+
+- Anstupser aus TeamSpeak erscheinen auf dem Display
+- „Aufnehmen und anhören“ geht auch ohne Mikrofonfilter. Mit Filter hört man die Aufnahme erst ohne und dann mit ihm
+- Headsets: Das automatische Ausschalten ist jetzt eine Auswahl von „Nie“ bis 240 Minuten. Bisher stand dort 0, obwohl das PRO X Wireless nach 30 Minuten ausging
+- Der Test „Display neu starten“ ist weg
+- TeamSpeak pokes appear on the display, the microphone test compares with and without filter, and headset auto power-off is now a list that shows the real value
+
 ## 0.11.0
 
 - Neue Seite „Ton“ für jedes Headset und Mikrofon, auch ohne Logitech

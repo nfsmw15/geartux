@@ -39,6 +39,7 @@ class Control:
     allowed: list[int] | None = None  # nicht gleichmäßig gestufte Bereiche
     persist: bool = True  # beim Verbinden wiederherstellen
     verify: bool = False
+    snap: Callable[[Any], Any] | None = None  # rundet auf die nächste Auswahl
     value: Any = None
 
     def describe(self) -> dict:
@@ -47,6 +48,8 @@ class Control:
 
     def normalize(self, v: Any) -> Any:
         """Prüft Eingaben, bevor irgendetwas ans Gerät geht."""
+        if self.snap:
+            v = self.snap(v)
         if self.kind == "range":
             if isinstance(v, bool) or not isinstance(v, (int, float)):
                 raise ValueError(tr("{}: Zahl erwartet", self.label))
@@ -345,12 +348,22 @@ def equalizer(d: Dev) -> list[Control]:
 def adc_power(d: Dev) -> list[Control]:
     if d.feature(0x1F20)[1] < 2:
         return []
-    return [_sleep(lambda v: void(d.call(0x1F20, 2, v)), lambda: d.call(0x1F20, 1)[0])]
+    # Solange niemand etwas gesetzt hat, meldet das PRO X Wireless 0 und geht trotzdem nach 30 Minuten aus. Erst eine gesetzte 0 heißt nie.
+    return [_sleep(lambda v: void(d.call(0x1F20, 2, v)), lambda: d.call(0x1F20, 1)[0] or 30)]
+
+
+MINUTES = (1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240)
+
+
+def _minutes(v: Any) -> int:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 255:
+        raise ValueError(tr("{}: Zahl erwartet", tr("Automatisch ausschalten")))
+    return min(MINUTES, key=lambda m: abs(m - v)) if v else 0
 
 
 def _sleep(write: Callable[[int], None], read: Callable[[], int]) -> Control:
-    return Control("auto_off", tr("Automatisch ausschalten"), tr("Energie"), "range", write, read, 0, 255, 1, "min",
-                   help=tr("0 = nie."))  # fmt: skip
+    names = [{"value": 0, "label": tr("Nie")}, *({"value": m, "label": tr("{} Min. ohne Ton", m)} for m in MINUTES)]
+    return Control("auto_off", tr("Automatisch ausschalten"), tr("Energie"), "choice", write, lambda: _minutes(read()), choices=names, snap=_minutes)
 
 
 def c_sidetone(d: Dev) -> list[Control]:

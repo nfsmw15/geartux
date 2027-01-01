@@ -176,12 +176,14 @@ class TeamSpeak:
             people.sort(key=lambda p: p["name"].casefold())
             return {"connected": True, "room": me["cid"], "channel": channel, "people": people, **self._flags(me["clid"])}
 
-    def follow(self, active: Callable[[], bool], people: Callable[[dict], None], chat: Callable[[str, str, bool], None]) -> None:
+    def follow(self, active: Callable[[], bool], people: Callable[[dict], None], chat: Callable[[str, str, str], None]) -> None:
         """Meldet Änderungen im Raum und Nachrichten, bis active() falsch wird. Mit eigener Verbindung, sie hört nur zu."""
         ear = TeamSpeak(self.port)
         try:
             for event in ("notifytextmessage", "notifyclientmoved", "notifycliententerview", "notifyclientleftview", "notifycurrentserverconnectionchanged"):
                 ear.ask(f"clientnotifyregister schandlerid=0 event={event}")
+            with contextlib.suppress(Problem):
+                ear.ask("clientnotifyregister schandlerid=0 event=notifyclientpoke")
             ear._heard, sock, due = [], ear._sock, 0.0
             while active():
                 if ear._sock is not sock:
@@ -194,11 +196,11 @@ class TeamSpeak:
                 except TimeoutError:
                     continue
                 kind, _, rest = line.partition(" ")
-                if kind == "notifytextmessage":
+                if kind in ("notifytextmessage", "notifyclientpoke"):
                     m = parse(rest)[0]
                     me = ear._me()
                     if not me or m.get("invokerid") != me["clid"]:
-                        chat(m.get("invokername", "?"), m.get("msg", ""), m.get("targetmode") == "1")
+                        chat(m.get("invokername", "?"), m.get("msg", ""), "poke" if kind == "notifyclientpoke" else "private" if m.get("targetmode") == "1" else "")
                 elif kind.startswith("notify"):
                     due = min(due, time.monotonic() + 0.3)  # kurz sammeln, oft kommen mehrere auf einmal
         finally:

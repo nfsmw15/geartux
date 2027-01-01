@@ -602,3 +602,23 @@ def test_every_display_key_report_counts(rig):
     assert time.monotonic() - start < 0.15  # nicht erst, wenn die Leseanfrage voll oder abgelaufen ist
     lcd_keys(kb, "RIGHT", "RIGHT")
     wait_for(lambda: m.g19.display.page == "clock")
+
+
+def test_headset_auto_off(rig):
+    """Ungesetzt meldet das Headset 0 und geht trotzdem nach 30 Minuten aus."""
+    headset = sim.SimHeadset()
+    headset.off = 0
+    rig.plug(0x0ABA, sim.SimTransport({0xFF: headset}))
+    m = rig.start()
+    d = rig.wait_device("PRO X")
+
+    def shown():
+        return next(c for c in m.device(d)["controls"] if c["id"] == "auto_off")["value"]
+
+    assert shown() == 30
+    m.set_control(d, "auto_off", 0)
+    assert shown() == 0 and headset.off == 0
+    m.set_control(d, "auto_off", 100)  # frühere Werte aus dem Schieberegler
+    assert shown() == headset.off == 90
+    with pytest.raises(ValueError):
+        m.set_control(d, "auto_off", "x")

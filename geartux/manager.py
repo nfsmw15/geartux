@@ -261,7 +261,7 @@ class Manager:
                         pass
             n.channel.close()
         if keyboard:
-            keyboard.close()
+            keyboard.close()  # das Logitech-Logo zeigt die Tastatur danach von selbst
         if puck:
             puck.close()
         elif self._space_client:
@@ -1318,26 +1318,6 @@ class Manager:
                     text = tr("Helligkeit nicht wiederhergestellt: {}", e)
                 self._work.release()
                 self.emit({"event": "lcd_test", "device": d.id, "text": text, "done": True})
-
-        threading.Thread(target=run, daemon=True).start()
-
-    def lcd_logo_test(self, pause: float = 12) -> None:
-        """Startet das Zusatzgerät der G19 neu und lässt es eine Weile in Ruhe. Zeigt sich dabei das Logo, taugt das fürs Beenden."""
-        with self._lock:
-            d = self.g19
-            if not d:
-                raise ValueError(tr("Keine G19 verbunden"))
-            if not self._work.acquire(blocking=False):
-                raise ValueError(tr("Es läuft bereits ein Vorgang mit diesem Gerät"))
-            self._retry_at["g19"] = time.monotonic() + pause
-            self.g19 = None
-
-        def run() -> None:
-            try:
-                self._release_keys(d)
-                d.close(reset=True)
-            finally:
-                self._work.release()
 
         threading.Thread(target=run, daemon=True).start()
 

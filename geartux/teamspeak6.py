@@ -108,8 +108,10 @@ class TeamSpeak6:
         self._state: State | None = None
         self._problem = ""
         self._retry_at = 0.0
+        self._kinds = {"channels", "channelCreated", "channelPropertiesUpdated", "clientMoved", "clientPropertiesUpdated", "clientSelfPropertyUpdated",
+                       "connectStatusChanged", "talkStatusChanged"}  # fmt: skip
         self._resynced = 0.0
-        self._messages: deque[tuple[str, str, bool]] = deque(maxlen=20)
+        self._messages: deque[tuple[str, str, str]] = deque(maxlen=20)
 
     def close(self) -> None:
         with self._lock:
@@ -187,20 +189,27 @@ class TeamSpeak6:
             with self._changed:
                 if self._state:
                     self._state.event(m.get("type", ""), payload)
-                    if m.get("type") == "textMessage":
-                        self._keep_message(self._state, payload)
+                    kind = str(m.get("type"))
+                    if kind == "textMessage":
+                        self._keep_message(self._state, payload, "private" if payload.get("targetMode") == 1 else "")
+                    elif "poke" in kind.lower():  # der genaue Name ist nirgends beschrieben
+                        self._keep_message(self._state, payload, "poke")
+                    elif kind not in self._kinds and len(self._kinds) < 50:
+                        self._kinds.add(kind)
+                        log.info("TeamSpeak 6 meldet auch: %s", kind[:40])  # nur der Name, kein Inhalt
                 self._changed.notify_all()
 
-    def _keep_message(self, state: State, p: dict) -> None:
+    def _keep_message(self, state: State, p: dict, kind: str) -> None:
         sender = p.get("invoker") if isinstance(p.get("invoker"), dict) else {}
         number = int(sender.get("id") or 0)
         server = state.servers.get(int(p.get("connectionId") or 0)) or {}
-        if text := str(p.get("message") or ""):
+        text = str(p.get("message") or "")
+        if text or kind == "poke":
             if not number or number != server.get("me"):
                 name = sender.get("nickname") or server.get("clients", {}).get(number, {}).get("nickname") or "?"
-                self._messages.append((str(name), text, p.get("targetMode") == 1))
+                self._messages.append((str(name), text, kind))
 
-    def follow(self, active: Callable[[], bool], people: Callable[[dict], None], chat: Callable[[str, str, bool], None]) -> None:
+    def follow(self, active: Callable[[], bool], people: Callable[[dict], None], chat: Callable[[str, str, str], None]) -> None:
         """Meldet Änderungen im Raum und Nachrichten, bis active() falsch wird."""
         if not _key_file().exists():
             return  # noch nie erlaubt: nicht ungefragt anklopfen, das macht erst die Seite am Display
